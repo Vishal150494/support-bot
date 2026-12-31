@@ -34,3 +34,11 @@ Thumbs.db
 
 # Files / Folders
 support-bot-build-guide.md
+
+# Local tools
+.claude/
+.poetry-cache/
+
+# Local app state
+data-backup/
+*.sqlite3
