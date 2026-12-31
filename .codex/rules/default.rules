@@ -1,0 +1,68 @@
+# An "allow" rule runs the command OUTSIDE the sandbox without asking.
+# Never allow python, poetry, powershell or a shell here: that would be full access.
+
+prefix_rule(
+    pattern = ["git", ["add", "commit", "switch"]],
+    decision = "allow",
+    justification = "Local commits on stage branches are the save points.",
+    match = ["git add src/config.py", "git commit -m message", "git switch -c repair"],
+)
+
+prefix_rule(
+    pattern = ["git", "rm", "-r", "--cached", "data"],
+    decision = "allow",
+    justification = "Stage 2 stops tracking data. --cached keeps the files on disk.",
+    match = ["git rm -r --cached data"],
+    not_match = ["git rm -r data"],
+)
+
+prefix_rule(
+    pattern = ["git", "fetch", ".", ["repair:scrapping", "eval:retriev", "retriev:generation"]],
+    decision = "allow",
+    justification = "Moves an existing branch forward without checking it out. Git refuses if work would be lost.",
+    match = ["git fetch . eval:retriev"],
+    not_match = ["git fetch . +eval:retriev", "git fetch . eval:main"],
+)
+
+prefix_rule(
+    pattern = ["git", "fetch", "origin"],
+    decision = "allow",
+    match = ["git fetch origin"],
+)
+
+prefix_rule(
+    pattern = ["git", "push", "-u", "origin", [
+        "repair", "scrapping", "eval",
+        "retriev", "generation", "guardrail",
+        "documents", "api", "report",
+    ]],
+    decision = "allow",
+    justification = "Only the branches in docs/PLAN.md may be pushed.",
+    match = ["git push -u origin repair"],
+    not_match = ["git push -u origin main", "git push origin main"],
+)
+
+prefix_rule(
+    pattern = ["gh", "pr", ["create", "view", "checks", "list"]],
+    decision = "allow",
+    match = ["gh pr create --base main", "gh pr checks 4"],
+    not_match = ["gh pr merge 4"],
+)
+
+prefix_rule(
+    pattern = ["gh", "pr", "merge"],
+    decision = "forbidden",
+    justification = "Vishal merges. Leave the pull request open and continue.",
+)
+
+prefix_rule(
+    pattern = ["git", "push", ["--force", "-f", "--force-with-lease", "--delete", "--mirror"]],
+    decision = "forbidden",
+    justification = "Never rewrite or delete remote history. Add a new commit instead.",
+)
+
+prefix_rule(
+    pattern = ["git", ["reset", "clean", "rebase", "filter-branch", "checkout", "restore"]],
+    decision = "forbidden",
+    justification = "These can discard work. Use git switch to change branch and a new commit to undo.",
+)
