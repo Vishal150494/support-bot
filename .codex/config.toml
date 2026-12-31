@@ -1,0 +1,12 @@
+# Used only when Codex trusts this project folder.
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+
+[sandbox_workspace_write]
+network_access = true
+
+# Commands can reach only these hosts.
+[features.network_proxy]
+enabled = true
+domains = { "pypi.org" = "allow", "files.pythonhosted.org" = "allow", "support.zerodha.com" = "allow", "www.amfiindia.com" = "allow", "www.sebi.gov.in" = "allow", "generativelanguage.googleapis.com" = "allow", "huggingface.co" = "allow", "**.hf.co" = "allow" }
