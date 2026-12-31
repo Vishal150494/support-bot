@@ -14,4 +14,5 @@ None.
 Eval numbers go here, with the date and the command that produced them.
 
 ## Done
+- preflight passed
 One line per finished task, newest first.
