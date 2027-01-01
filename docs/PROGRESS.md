@@ -2,12 +2,10 @@
 
 **Status:** in progress
 **Stage and branch:** 9, `report`
-**Next task:** rerun the one-question Gemini probe once the application can read its key, then resume the live checks
+**Next task:** wait for Vishal's terminal checks of the live app and the five SIP export formats
 
 ## Needs Vishal
-- Confirm the project-root `.env` has a nonempty `GEMINI_API_KEY` entry available to the application, or make the variable available to the Codex process. The application reported `Gemini is missing its API key` even though its `.env` path exists. No Gemini request was sent.
-- Stage 5 and Stage 6 live checks wait for the key. After the one-question probe succeeds, reuse its checkpoint with `eval.run_answers` and use the first ten answerable results for Stage 5.
-- Stage 7 live check waits for the same key. Ask about SIPs and inspect all five exported formats from the answer.
+- Vishal will run the remaining live commands in his terminal. For Stage 7, ask about SIPs and inspect all five exported formats. The live app check still needs a question and PDF.
 - Compare the model-rate defaults in `src/api/settings.py` with the limits shown for your Gemini project in Google AI Studio.
 - Hosting comparison handed over to Vishal's reviewer. Initial findings checked 2027-01-01. Local hosting can use an existing machine with enough RAM. Hugging Face CPU Basic offers 16 GB RAM with ephemeral disk and no hourly hardware charge, and its current documentation says new compute-backed Docker and Gradio Spaces require a paid plan. A community GPU grant may cover an approved upgrade. [Spaces overview](https://huggingface.co/docs/hub/spaces-overview) · [Community GPU grants](https://huggingface.co/docs/hub/spaces-gpus)
 
@@ -15,8 +13,9 @@
 The revised chunks cover all 42 distinct keys in `eval/questions.json`, including keys represented by alternate URLs.
 
 ## Results
+- Vishal's `poetry run python -m eval.run_answers` results were verified from the 40 saved responses. 26 of 30 answers cite an expected source. All 10 refusals have the expected reason.
+- Reviewer reading and the top ten vector hits for `q01`, `q23`, and `q29` are in `eval/report.md`. Their expected results first appear at ranks 21, 6, and 1 respectively, counting alternate URLs.
 - 2027-01-01. Verified the Colab files and loaded 3,157 chunks. Vector hit rates at 1, 3, and 5 were 24/30, 26/30, and 28/30. Hybrid scored 22/30, 27/30, and 28/30. Both missed `q01` and `q23` at rank 5. Vector remains the default because it won at rank 1 and tied at rank 5. The 0.8 gate passed.
-- 2027-01-01. The Gemini probe for `q02` stopped before sending a request because the application could not read a key. Stage 5, 6, and 7 live Gemini checks remain pending.
 - 2027-01-01. Browser smoke test with fake retrieval and a fake model passed. Submitted a SIP question, saw its source link, generated a PDF from the answer, and verified the downloaded file's text and source.
 - 2027-01-01. The live `prepare` process fetched and parsed the sources, then stopped on a Windows console encoding error while printing the cleaning summary. After correcting the output and preserving distinct source URLs, `poetry run python -m src.ingestion.clean` and `poetry run python -m src.ingestion.chunk` completed from those saved records without repeating the network requests.
 - 2027-01-01. Rebuilt from the saved raw corpus with no network requests. Zerodha has 1,459 cleaned documents and 2,354 primary-source chunks. AMFI has 23 and 153. SEBI has 14 and 650. The total is 1,496 documents and 3,157 chunks.
