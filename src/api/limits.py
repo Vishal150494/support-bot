@@ -60,15 +60,20 @@ class Limits:
                     (bucket, subject, day),
                 )
 
+    def _address_digest(self, address: str) -> str:
+        return hmac.digest(self.address_key, address.encode("utf-8"), "sha256").hex()
+
     def question(self, visitor: str, address: str) -> None:
-        digest = hmac.digest(self.address_key, address.encode("utf-8"), "sha256").hex()
         self._personal((
             ("visitor_questions", visitor, self.settings.questions_per_visitor_per_day),
-            ("address_questions", digest, self.settings.questions_per_address_per_day),
+            ("address_questions", self._address_digest(address), self.settings.questions_per_address_per_day),
         ))
 
-    def document(self, visitor: str) -> None:
-        self._personal((("visitor_documents", visitor, self.settings.documents_per_visitor_per_day),))
+    def document(self, visitor: str, address: str) -> None:
+        self._personal((
+            ("visitor_documents", visitor, self.settings.documents_per_visitor_per_day),
+            ("address_documents", self._address_digest(address), self.settings.documents_per_address_per_day),
+        ))
 
     def model(self, model: str) -> None:
         deadline = time.monotonic() + self.settings.max_wait_seconds

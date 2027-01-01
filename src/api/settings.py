@@ -13,3 +13,4 @@ class Settings:
     documents_per_visitor_per_day: int = 5
     max_wait_seconds: float = 60
     trusted_proxies: tuple[str, ...] = ()
+    documents_per_address_per_day: int = 30

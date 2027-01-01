@@ -145,8 +145,8 @@ def create_app(*, llm, search, settings: Settings) -> FastAPI:
             raise HTTPException(404, "That item could not be found.")
         return content
 
-    def make_document(request: str, format: str, visitor: str, previous) -> dict:
-        limits.document(visitor)
+    def make_document(request: str, format: str, visitor: str, address: str, previous) -> dict:
+        limits.document(visitor, address)
         question, answer = previous if previous is not None else (None, None)
         document = write_document(request, format=format, question=question, answer=answer, llm=model, search=search)
         identifier = None
@@ -161,14 +161,15 @@ def create_app(*, llm, search, settings: Settings) -> FastAPI:
     @app.post("/api/ask")
     def ask(body: AskRequest, request: Request):
         visitor = request.state.visitor
+        address = _address(request, trusted)
         previous = owned(body.previous_answer_id, "answer", visitor) if body.previous_answer_id else None
         format = requested_format(body.question)
         if format:
-            return make_document(body.question, format, visitor, previous)
-        limits.question(visitor, _address(request, trusted))
+            return make_document(body.question, format, visitor, address, previous)
+        limits.question(visitor, address)
         answer = state.answer(body.question, lambda: answer_question(body.question, llm=model, search=search))
         if previous is not None and answer.file_request:
-            return make_document(body.question, answer.file_request, visitor, previous)
+            return make_document(body.question, answer.file_request, visitor, address, previous)
         answer = replace(answer, file_request=None) if answer.file_request else answer
         identifier = state.put("answer", visitor, (body.question, answer))
         payload = asdict(answer)

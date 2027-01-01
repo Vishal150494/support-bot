@@ -2,7 +2,7 @@
 
 **Status:** stage 9 code and local checks complete, live Gemini verification assigned to Vishal
 **Stage and branch:** 9, `report`
-**Next task:** apply an address-level document limit
+**Next task:** serialize the first embedding model load
 
 ## Needs Vishal
 - Run `poetry run python -m eval.run_answers --output data/eval/answers-round2.json` from the project root. Use the first ten answerable results for the Stage 5 check. Review all refusal reasons and any refused answerable questions for Stage 6.
@@ -28,6 +28,7 @@ The page acceptance test rejects the capitalized word `Markdown` anywhere in the
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- PR #14 review fix 3. Limited documents to 30 per address per day by default and made address and visitor document counters transactional.
 - PR #14 review fix 2. Required a reference to the previous answer for ambiguous file requests and recognized common conversational introductions.
 - PR #14 review fix 1. Preserved document facts and limited repeat checks to whole titles and headings.
 - Finished the round 2 report and README. In a fresh source folder, Poetry installed successfully and offline preparation produced 3,157 chunks from the saved scrape. Ruff passed, and pytest reported 185 passed with one dependency warning.
