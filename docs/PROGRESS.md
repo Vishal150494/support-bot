@@ -2,7 +2,7 @@
 
 **Status:** in progress
 **Stage and branch:** 2, `scrapping`
-**Next task:** implement and test the index preparation and verified load commands
+**Next task:** run live corpus preparation and update the Colab notebook while it runs
 
 ## Needs Vishal
 None.
@@ -14,6 +14,7 @@ None.
 Eval numbers go here, with the date and the command that produced them.
 
 ## Done
+- Added the prepare and verified load commands. The load fixture rejected mismatched chunks, preserved the old index on refusal, and replaced it with a fresh collection on success.
 - Made SEBI downloads resumable and carried fetch times through parsing, chunks, and Chroma metadata. Legacy records retain an unknown fetch time until refreshed.
 - Made Zerodha and AMFI article scraping resumable with default headers, robots rules, and UTC fetch timestamps. The resume fixture passed.
 - Backed up all 31 data files and stopped tracking `data/`. Rechecked that every local file matches the backup.

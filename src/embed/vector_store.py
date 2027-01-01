@@ -13,11 +13,13 @@ Input:  data/processed/embeddings.npy   — float32 [n_chunks, 1024]
 Output: data/vectordb/                  — persistent ChromaDB on disk
 """
 
+import hashlib
 import json
+from pathlib import Path
+from uuid import uuid4
 
 import chromadb
 import numpy as np
-from pathlib import Path
 
 from src import config
 
@@ -35,15 +37,16 @@ def _collection() -> chromadb.Collection:
     )
 
 
-def build() -> None:
+def build(*, verify: bool = False) -> None:
     """Load embeddings + chunks and upsert into the ChromaDB collection."""
     if not EMBED_FILE.exists():
         raise FileNotFoundError(f"Run embed.py (or Colab notebook) first: {EMBED_FILE}")
     if not CHUNKS_FILE.exists():
         raise FileNotFoundError(f"Run chunk.py first: {CHUNKS_FILE}")
 
-    embeddings = np.load(EMBED_FILE)                                      # (N, 1024)
-    records    = [json.loads(l) for l in CHUNKS_FILE.open(encoding="utf-8")]
+    embeddings = np.load(EMBED_FILE, allow_pickle=False)
+    chunk_bytes = CHUNKS_FILE.read_bytes()
+    records = [json.loads(line) for line in chunk_bytes.decode("utf-8").splitlines()]
 
     if len(embeddings) != len(records):
         raise ValueError(
@@ -51,8 +54,47 @@ def build() -> None:
             "Re-run chunk.py then embed.py to realign."
         )
 
+    if not verify:
+        _upsert(_collection(), records, embeddings)
+        return
+
+    expected = {
+        "chunks_sha256": hashlib.sha256(chunk_bytes).hexdigest(),
+        "model_id": config.MODEL_ID,
+        "row_count": len(records),
+    }
+    metadata = json.loads(EMBED_FILE.with_suffix(".meta.json").read_text(encoding="utf-8"))
+    if metadata != expected:
+        raise ValueError("Embedding metadata and chunks do not match")
+    if not records or embeddings.shape != (len(records), 1024) or embeddings.dtype != np.float32:
+        raise ValueError("Expected non-empty float32 embeddings with 1024 columns")
+    if not np.isfinite(embeddings).all() or len({r["chunk_id"] for r in records}) != len(records):
+        raise ValueError("Embeddings must be finite and chunk IDs must be unique")
+
+    client = chromadb.PersistentClient(path=str(config.DB_DIR))
+    name = config.COLLECTION_NAME
+    temporary = client.create_collection(f"build-{uuid4().hex}", metadata={"hnsw:space": "cosine"})
+    old = None
+    try:
+        _upsert(temporary, records, embeddings)
+        if any(collection.name == name for collection in client.list_collections()):
+            old = client.get_collection(name)
+            old.modify(name=f"previous-{uuid4().hex}")
+        try:
+            temporary.modify(name=name)
+        except Exception:
+            if old is not None:
+                old.modify(name=name)
+            raise
+    except Exception:
+        client.delete_collection(temporary.name)
+        raise
+    if old is not None:
+        client.delete_collection(old.name)
+
+
+def _upsert(col: chromadb.Collection, records: list[dict], embeddings: np.ndarray) -> None:
     print(f"Indexing {len(records)} chunks into '{config.COLLECTION_NAME}' …")
-    col = _collection()
 
     for start in range(0, len(records), UPSERT_BATCH):
         batch_recs  = records[start : start + UPSERT_BATCH]
