@@ -136,9 +136,7 @@ def write_document(request, *, format, question, answer, llm, search) -> Documen
     conversation = {_normalized(value) for value in (question or "", request)} - {""}
 
     def repeats(value: str) -> bool:
-        normalized = _normalized(value)
-        return any(phrase == normalized or (" " in phrase and f" {phrase} " in f" {normalized} ")
-                   for phrase in conversation)
+        return _normalized(value) in conversation
 
     sections = []
     headings = []
@@ -146,19 +144,17 @@ def write_document(request, *, format, question, answer, llm, search) -> Documen
         paragraphs = []
         for paragraph in section.paragraphs:
             citations = citations_for(paragraph.chunk_ids, available)
-            if paragraph.text.strip() and citations and not repeats(paragraph.text):
-                label = "" if repeats(paragraph.label) else paragraph.label
-                paragraphs.append(Paragraph(paragraph.text.strip(), citations, paragraph.kind, label))
+            if paragraph.text.strip() and citations:
+                paragraphs.append(Paragraph(paragraph.text.strip(), citations, paragraph.kind, paragraph.label))
         table = None
         if section.table and section.table.columns:
             rows = []
             for row in section.table.rows:
                 citations = citations_for(row.chunk_ids, available)
                 if len(row.cells) == len(section.table.columns) and citations:
-                    rows.append(Row(["" if repeats(cell) else cell for cell in row.cells], citations))
+                    rows.append(Row(row.cells, citations))
             if rows:
-                columns = ["Details" if repeats(column) else column for column in section.table.columns]
-                table = Table(columns, rows)
+                table = Table(section.table.columns, rows)
         if paragraphs or table:
             heading = section.heading.strip()
             if heading and not repeats(heading):
