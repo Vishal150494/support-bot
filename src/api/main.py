@@ -1,0 +1,201 @@
+"""FastAPI app for support questions and document downloads."""
+
+import asyncio
+import ipaddress
+import re
+import secrets
+from contextlib import asynccontextmanager, suppress
+from dataclasses import asdict
+from pathlib import Path
+from typing import Literal
+from urllib.parse import quote
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator
+
+from src.api.limits import Limits, PersonalLimit, ServiceBusy
+from src.api.settings import Settings
+from src.api.state import ChatState
+from src.documents.export import export
+from src.documents.intent import requested_format
+from src.documents.writer import write_document
+from src.generation.answer import answer_question
+from src.generation.llm import GeminiLLM, LLMError, QuotaExceeded
+
+_COOKIE = "support_visitor"
+_STATIC = Path(__file__).with_name("static")
+_FORMATS = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "csv": "text/csv",
+    "md": "text/markdown",
+}
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    previous_answer_id: str | None = None
+
+    @field_validator("question")
+    @classmethod
+    def valid_question(cls, question: str) -> str:
+        if not question.strip():
+            raise ValueError("empty question")
+        return question.strip()
+
+
+class DocumentRequest(BaseModel):
+    answer_id: str
+    format: Literal["pdf", "docx", "xlsx", "csv", "md"]
+
+
+def _address(request: Request, trusted: set) -> str:
+    peer = request.client.host if request.client else ""
+    try:
+        address = ipaddress.ip_address(peer)
+    except ValueError:
+        return "unknown"
+    if address in trusted:
+        for host in reversed(request.headers.get("x-forwarded-for", "").split(",")):
+            try:
+                forwarded = ipaddress.ip_address(host.strip())
+            except ValueError:
+                break
+            address = forwarded
+            if address not in trusted:
+                break
+    return str(address)
+
+
+def _disposition(title: str, suffix: str) -> str:
+    name = "".join(char for char in title if char.isalnum() or char in " _-").strip()[:100] or "support answer"
+    ascii_name = name.encode("ascii", "ignore").decode().strip() or "support answer"
+    return f'attachment; filename="{ascii_name}.{suffix}"; filename*=UTF-8\'\'{quote(name)}.{suffix}'
+
+
+class LimitedLLM:
+    def __init__(self, llm, limits: Limits):
+        self.llm = llm
+        self.limits = limits
+
+    def generate_json(self, **kwargs):
+        if isinstance(self.llm, GeminiLLM):
+            return self.llm.generate_json(**kwargs, before_attempt=self.limits.model)
+        self.limits.model(kwargs["model"])
+        return self.llm.generate_json(**kwargs)
+
+
+def create_app(*, llm, search, settings: Settings) -> FastAPI:
+    state = ChatState()
+    limits = Limits(settings)
+    model = LimitedLLM(llm, limits)
+    trusted = {ipaddress.ip_address(address) for address in settings.trusted_proxies}
+
+    @asynccontextmanager
+    async def lifespan(app):
+        async def expire():
+            while True:
+                await asyncio.sleep(60)
+                state.expire()
+
+        task = asyncio.create_task(expire())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        visitor = request.cookies.get(_COOKIE, "")
+        new_visitor = re.fullmatch(r"[a-f0-9]{64}", visitor) is None
+        request.state.visitor = secrets.token_hex(32) if new_visitor else visitor
+        state.expire()
+        try:
+            response = await call_next(request)
+        except PersonalLimit:
+            response = JSONResponse({"message": "You’ve reached your daily limit for this action."}, status_code=429)
+        except (ServiceBusy, QuotaExceeded):
+            response = JSONResponse({"message": "Support is busy or at its daily limit. Please try later."}, status_code=503)
+        except LLMError:
+            response = JSONResponse({"message": "The model couldn’t complete your request. Please try again."}, status_code=502)
+        except Exception:
+            response = JSONResponse({"message": "Support couldn’t complete your request. Please try again."}, status_code=502)
+        if new_visitor:
+            response.set_cookie(_COOKIE, request.state.visitor, max_age=86400, httponly=True,
+                                samesite="strict", secure=request.url.scheme == "https")
+        response.headers["Content-Security-Policy"] = "default-src 'self'"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_input(request, error):
+        return JSONResponse({"message": "Check your request. Questions must be 1 to 500 characters."}, status_code=422)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request, error):
+        return JSONResponse({"message": error.detail}, status_code=error.status_code)
+
+    def owned(identifier: str, kind: str, visitor: str):
+        content = state.get(identifier, kind, visitor)
+        if content is None:
+            raise HTTPException(404, "That item could not be found.")
+        return content
+
+    def make_document(request: str, format: str, visitor: str, previous) -> dict:
+        limits.document(visitor)
+        question, answer = previous if previous is not None else (None, None)
+        document = write_document(request, format=format, question=question, answer=answer, llm=model, search=search)
+        identifier = None
+        if document.status == "written":
+            identifier = state.put("document", visitor, (document.title, format, export(document, format)))
+        return {
+            "kind": "document", "status": document.status, "message": document.message,
+            "refusal_reason": document.refusal_reason, "title": document.title,
+            "format": format, "document_id": identifier,
+        }
+
+    @app.post("/api/ask")
+    def ask(body: AskRequest, request: Request):
+        visitor = request.state.visitor
+        previous = owned(body.previous_answer_id, "answer", visitor) if body.previous_answer_id else None
+        format = requested_format(body.question)
+        if format:
+            return make_document(body.question, format, visitor, previous)
+        limits.question(visitor, _address(request, trusted))
+        answer = state.answer(body.question, lambda: answer_question(body.question, llm=model, search=search))
+        identifier = state.put("answer", visitor, (body.question, answer))
+        return {"kind": "answer", "answer_id": identifier, **asdict(answer)}
+
+    @app.post("/api/documents")
+    def documents(body: DocumentRequest, request: Request):
+        visitor = request.state.visitor
+        previous = owned(body.answer_id, "answer", visitor)
+        return make_document(f"Create a {body.format} file from this answer.", body.format, visitor, previous)
+
+    @app.get("/api/documents/{document_id}")
+    def download(document_id: str, request: Request):
+        title, format, content = owned(document_id, "document", request.state.visitor)
+        return Response(content, media_type=_FORMATS[format], headers={"Content-Disposition": _disposition(title, format)})
+
+    app.mount("/static", StaticFiles(directory=_STATIC), name="static")
+
+    @app.get("/")
+    def page():
+        return FileResponse(_STATIC / "index.html")
+
+    return app
+
+
+def create_default_app() -> FastAPI:
+    from src.retrieval.retriever import search_text
+
+    return create_app(llm=GeminiLLM(), search=search_text, settings=Settings())
