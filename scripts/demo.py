@@ -4,7 +4,7 @@ import sys
 
 from src.generation.answer import answer_question
 from src.generation.llm import GeminiLLM, LLMError
-from src.retrieval.retriever import search_text
+from src.retrieval.default import search
 
 
 def main() -> None:
@@ -23,7 +23,7 @@ def main() -> None:
         try:
             if llm is None:
                 llm = GeminiLLM()
-            answer = answer_question(question, llm=llm, search=search_text)
+            answer = answer_question(question, llm=llm, search=search)
         except LLMError as error:
             print(str(error))
             continue

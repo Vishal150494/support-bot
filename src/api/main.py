@@ -196,6 +196,6 @@ def create_app(*, llm, search, settings: Settings) -> FastAPI:
 
 
 def create_default_app() -> FastAPI:
-    from src.retrieval.retriever import search_text
+    from src.retrieval.default import search
 
-    return create_app(llm=GeminiLLM(), search=search_text, settings=Settings())
+    return create_app(llm=GeminiLLM(), search=search, settings=Settings())

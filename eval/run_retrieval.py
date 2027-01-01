@@ -60,6 +60,7 @@ def _report(ranks: list[tuple[dict, int | None]]) -> list[int]:
 
 
 def main() -> None:
+    from src.retrieval.default import search as default_search
     from src.retrieval.retriever import search_text
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -78,15 +79,19 @@ def main() -> None:
         for key in sorted(missing):
             print(f"Missing source: {key}")
         return
+    if not args.compare:
+        print("Default retrieval")
+        _report(_ranks(questions, default_search, 5))
+        return
+
+    from src.retrieval.hybrid import search
+
     print("Vector retrieval")
     vector = _report(_ranks(questions, search_text, 5))
-    if args.compare:
-        from src.retrieval.hybrid import search
-
-        print("Hybrid retrieval")
-        hybrid = _report(_ranks(questions, search, 5))
-        better = (hybrid[2], hybrid[0]) > (vector[2], vector[0])
-        print(f"Preferred retrieval: {'hybrid' if better else 'vector'}")
+    print("Hybrid retrieval")
+    hybrid = _report(_ranks(questions, search, 5))
+    better = (hybrid[2], hybrid[0]) > (vector[2], vector[0])
+    print(f"Preferred retrieval: {'hybrid' if better else 'vector'}")
 
 
 if __name__ == "__main__":

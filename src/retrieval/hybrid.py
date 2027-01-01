@@ -3,6 +3,7 @@
 import re
 from collections import defaultdict
 from functools import lru_cache
+from urllib.parse import unquote, urlsplit
 
 from rank_bm25 import BM25Okapi
 
@@ -31,7 +32,14 @@ class KeywordIndex:
     def __init__(self, chunks):
         self.chunks = {chunk["chunk_id"]: chunk for chunk in chunks}
         self.ids = list(self.chunks)
-        self.words = [_words(f"{chunk['title']} {chunk['text']}") for chunk in self.chunks.values()]
+        self.words = [
+            _words(" ".join([
+                chunk["title"], chunk["text"],
+                *(unquote(urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1])
+                  for url in (chunk.get("source_url", ""), *chunk.get("alternate_urls", []))),
+            ]))
+            for chunk in self.chunks.values()
+        ]
         self.bm25 = BM25Okapi(self.words) if any(self.words) else None
 
     def search(self, query, n_results=5) -> list[str]:
@@ -59,8 +67,9 @@ def search(query, n_results=5) -> list[dict]:
         return []
     collection = retriever._collection()
     index = _keyword_index(config.DB_DIR, config.COLLECTION_NAME, collection.id)
-    vector = retriever.search_text(query, n_results=n_results)
-    rankings = [[hit["chunk_id"] for hit in vector], index.search(query, n_results)]
+    candidates = max(30, n_results)
+    vector = retriever.search_text(query, n_results=candidates)
+    rankings = [[hit["chunk_id"] for hit in vector], index.search(query, candidates)]
     scores = _fusion_scores(rankings, 60)
     hits = {hit["chunk_id"]: hit for hit in vector}
     return [

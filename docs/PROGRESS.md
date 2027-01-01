@@ -2,7 +2,7 @@
 
 **Status:** in progress
 **Stage and branch:** 9, `report`
-**Next task:** wait for Vishal's terminal checks of the live app and the five SIP export formats
+**Next task:** update answer context with eight results, publication dates, and replaced addresses
 
 ## Needs Vishal
 - Vishal will run the remaining live commands in his terminal. For Stage 7, ask about SIPs and inspect all five exported formats. The live app check still needs a question and PDF.
@@ -13,6 +13,7 @@
 The revised chunks cover all 42 distinct keys in `eval/questions.json`, including keys represented by alternate URLs.
 
 ## Results
+- Round 2 local retrieval. Vector hit rates at 1, 3, and 5 were 24/30, 26/30, and 28/30. Hybrid scored 24/30, 28/30, and 29/30 and became the shared default. Vector missed `q01` and `q23`. Hybrid missed `q27`.
 - Vishal's `poetry run python -m eval.run_answers` results were verified from the 40 saved responses. 26 of 30 answers cite an expected source. All 10 refusals have the expected reason.
 - Reviewer reading and the top ten vector hits for `q01`, `q23`, and `q29` are in `eval/report.md`. Their expected results first appear at ranks 21, 6, and 1 respectively, counting alternate URLs.
 - 2027-01-01. Verified the Colab files and loaded 3,157 chunks. Vector hit rates at 1, 3, and 5 were 24/30, 26/30, and 28/30. Hybrid scored 22/30, 27/30, and 28/30. Both missed `q01` and `q23` at rank 5. Vector remains the default because it won at rank 1 and tied at rank 5. The 0.8 gate passed.
@@ -24,6 +25,7 @@ The revised chunks cover all 42 distinct keys in `eval/questions.json`, includin
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Indexed article and alternate URL words, widened hybrid candidates, and centralized the search default.
 - Applied the corpus review fixes, verified 20 real Zerodha link examples, and recorded five before-and-after examples in `eval/report.md`. Verified title-prefixed embeddings with a fake model and alternate URLs with a temporary Chroma index. Ruff passed. Pytest reported 126 passed and one dependency warning.
 - Audited the corpus against all 42 eval source keys, fixed cleaning that dropped distinct source URLs, and froze the final chunks for Colab. Ruff passed. Pytest reported 98 passed and one dependency warning.
 - Drafted the setup guide and the evaluation report with verified local results and outstanding live checks.

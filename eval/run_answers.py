@@ -8,7 +8,7 @@ from pathlib import Path
 from eval.run_retrieval import source_key
 from src.generation.answer import answer_question
 from src.generation.llm import GeminiLLM, LLMError, QuotaExceeded
-from src.retrieval.retriever import search_text
+from src.retrieval.default import search
 
 
 def run(questions: list[dict], output: Path, *, llm, search) -> dict:
@@ -66,7 +66,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("data/eval/answers.json"))
     args = parser.parse_args()
     questions = json.loads(Path(__file__).with_name("questions.json").read_text(encoding="utf-8"))
-    report(questions, run(questions, args.output, llm=GeminiLLM(attempts=1), search=search_text))
+    report(questions, run(questions, args.output, llm=GeminiLLM(attempts=1), search=search))
 
 
 if __name__ == "__main__":
