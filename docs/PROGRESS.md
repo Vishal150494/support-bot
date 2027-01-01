@@ -2,7 +2,7 @@
 
 **Status:** in progress
 **Stage and branch:** 7, `documents`
-**Next task:** export the five file formats and run the stage 7 checks
+**Next task:** open the stage 7 pull request and start the web app on `api`
 
 ## Needs Vishal
 - After corpus preparation finishes, open `notebooks/embed_colab.ipynb` in Colab, select a T4 GPU, and run the cells in order. Upload `data/processed/chunks.jsonl` when prompted. Download `embeddings.npy` and `embeddings.meta.json` into `data/processed/` beside the uploaded chunks file. Let Codex know when both files are in place so it can run `poetry run python scripts/build_index.py load`.
@@ -10,6 +10,7 @@
 - Run `poetry run python -m eval.run_retrieval --compare` after the index is ready. Keep vector retrieval as the default until the comparison supports switching.
 - Stage 5 live check waits for the rebuilt index and a Gemini key available to the application. Run ten answerable questions and record the results.
 - Stage 6 live check waits for the same inputs. Run `poetry run python -m eval.run_answers` and record refused questions, wrong reasons, and answerable questions that were refused.
+- Stage 7 live check waits for the same inputs. Ask about SIPs and inspect all five exported formats from the answer.
 
 ## Plan issues
 None.
@@ -19,6 +20,7 @@ None.
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Exported PDF, Word, Excel, CSV, and Markdown with citations, rupee support, and spreadsheet formula protection. Ruff passed. Pytest reported 75 passed, 21 skipped, and one dependency warning.
 - Added direct file-request detection and document generation with citation validation and strong-model quota fallback.
 - Enforced fixed refusal messages and refusal precedence. Added a resumable answers eval. Ruff passed. Pytest reported 35 passed, 61 skipped, and one dependency warning.
 - Added one-request structured answers with retrieved citations, isolated context blocks, and a terminal demo. Ruff passed. Pytest reported 27 passed, 68 skipped, and one dependency warning.
