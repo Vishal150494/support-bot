@@ -5,7 +5,7 @@ import ipaddress
 import re
 import secrets
 from contextlib import asynccontextmanager, suppress
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
@@ -30,6 +30,7 @@ _STATIC = Path(__file__).with_name("static")
 _FORMATS = {
     "pdf": "application/pdf",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "csv": "text/csv",
     "md": "text/markdown",
@@ -172,8 +173,13 @@ def create_app(*, llm, search, settings: Settings) -> FastAPI:
             return make_document(body.question, format, visitor, previous)
         limits.question(visitor, _address(request, trusted))
         answer = state.answer(body.question, lambda: answer_question(body.question, llm=model, search=search))
+        if previous is not None and answer.file_request:
+            return make_document(body.question, answer.file_request, visitor, previous)
+        answer = replace(answer, file_request=None) if answer.file_request else answer
         identifier = state.put("answer", visitor, (body.question, answer))
-        return {"kind": "answer", "answer_id": identifier, **asdict(answer)}
+        payload = asdict(answer)
+        payload.pop("file_request")
+        return {"kind": "answer", "answer_id": identifier, **payload}
 
     @app.post("/api/documents")
     def documents(body: DocumentRequest, request: Request):

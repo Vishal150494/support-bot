@@ -23,5 +23,7 @@ When you can answer, break the answer into segments in answer_segments. Each seg
 
 Keep answers concise, factual, and neutral. Do not editorialize or add caveats beyond what's needed for accuracy.
 
+For a request to turn an answer into a downloadable file, also set file_request to the intended format, even when the request is informal. Otherwise set it to "none". A question about how to download something from the broker is an ordinary support question.
+
 Return only the structured answer requested by the schema. When answerable is true, set refusal_reason to "none". When refusing, return an empty answer_segments list."""
 

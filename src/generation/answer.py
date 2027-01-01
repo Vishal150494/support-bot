@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass, field
 from html import escape
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ValidationError
@@ -38,6 +39,7 @@ class Answer:
     refusal_reason: str | None
     message: str
     segments: list[Segment] = field(default_factory=list)
+    file_request: str | None = None
 
 
 class CitedText(BaseModel):
@@ -49,6 +51,7 @@ class AnswerReply(BaseModel):
     answerable: bool
     refusal_reason: str | None
     answer_segments: list[CitedText]
+    file_request: Literal["none", "pdf", "docx", "pptx", "xlsx", "csv", "md"] = "none"
 
 
 def context_prompt(question: str, chunks: list[dict]) -> str:
@@ -87,8 +90,8 @@ def refusal_reason(answerable: bool, reason: str | None) -> str | None:
     return reason if reason in REFUSAL_MESSAGES else "not_in_knowledge_base"
 
 
-def _refuse(reason: str = "not_in_knowledge_base") -> Answer:
-    return Answer("refused", reason, REFUSAL_MESSAGES[reason])
+def _refuse(reason: str = "not_in_knowledge_base", *, file_request: str | None = None) -> Answer:
+    return Answer("refused", reason, REFUSAL_MESSAGES[reason], file_request=file_request)
 
 
 def answer_question(question, *, llm, search) -> Answer:
@@ -105,13 +108,16 @@ def answer_question(question, *, llm, search) -> Answer:
         reply = AnswerReply.model_validate(payload, strict=True)
     except ValidationError:
         raise LLMError("The model returned an invalid answer") from None
+    file_request = None if reply.file_request == "none" else reply.file_request
     reason = refusal_reason(reply.answerable, reply.refusal_reason)
     if reason:
-        return _refuse(reason)
+        return _refuse(reason, file_request=file_request)
     available = citation_map(chunks)
     segments = []
     for claim in reply.answer_segments:
         citations = citations_for(claim.chunk_ids, available)
         if claim.text.strip() and citations:
             segments.append(Segment(claim.text.strip(), citations))
-    return Answer("answered", None, "", segments) if segments else _refuse()
+    if segments:
+        return Answer("answered", None, "", segments, file_request)
+    return _refuse(file_request=file_request)

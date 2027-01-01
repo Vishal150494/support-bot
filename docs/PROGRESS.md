@@ -2,7 +2,7 @@
 
 **Status:** in progress
 **Stage and branch:** 9, `report`
-**Next task:** recognize natural file requests and wire the model's second check
+**Next task:** remove the answer download buttons and the old document creation route
 
 ## Needs Vishal
 - Vishal will run the remaining live commands in his terminal. For Stage 7, ask about SIPs and inspect all five exported formats. The live app check still needs a question and PDF.
@@ -25,6 +25,7 @@ The revised chunks cover all 42 distinct keys in `eval/questions.json`, includin
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Recognized natural file requests and added the model's uncached second check for follow-up requests.
 - Added PowerPoint and guide-driven document writing. Adapted the approved export designs and widened Word table columns for long cells.
 - Expanded answer context to eight chunks, added SEBI publication dates, and replaced obsolete addresses in prompt text.
 - Indexed article and alternate URL words, widened hybrid candidates, and centralized the search default.

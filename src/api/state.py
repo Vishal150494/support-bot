@@ -70,5 +70,9 @@ class ChatState:
                 if self.cache.get(key) is pending:
                     self.cache.pop(key)
             raise
+        if result.file_request:
+            with self.lock:
+                if self.cache.get(key) is pending:
+                    self.cache.pop(key)
         pending.set_result(result)
         return result
