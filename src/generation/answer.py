@@ -1,10 +1,13 @@
 """Generate answers with citations drawn from retrieved chunks."""
 
+import re
 from dataclasses import dataclass, field
 from html import escape
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ValidationError
 
+from src import config
 from src.generation.llm import SMALL_MODEL, LLMError
 from src.generation.prompt import SYSTEM_PROMPT
 
@@ -53,8 +56,17 @@ def context_prompt(question: str, chunks: list[dict]) -> str:
     for chunk in chunks:
         identifier = escape(chunk["chunk_id"], quote=True)
         title = escape(chunk["title"])
-        text = escape(chunk["text"])
-        blocks.append(f'<context_chunk id="{identifier}">\nTitle: {title}\n{text}\n</context_chunk>')
+        text = chunk["text"]
+        for old, current in config.REPLACED_ADDRESSES.items():
+            text = re.sub(rf"(?<![\w.-])(?:www\.)?{re.escape(old)}(?![\w-]|\.[\w-])", current, text, flags=re.I)
+        url = urlsplit(chunk["source_url"])
+        months = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+        date = re.search(rf"/({'|'.join(months)})-(\d{{4}})/", url.path, re.I)
+        published = ""
+        if url.hostname in ("sebi.gov.in", "www.sebi.gov.in") and date:
+            month, year = date.groups()
+            published = f' published="{year}-{months.index(month.casefold()) + 1:02d}"'
+        blocks.append(f'<context_chunk id="{identifier}"{published}>\nTitle: {title}\n{escape(text)}\n</context_chunk>')
     return "\n\n".join(blocks)
 
 
@@ -80,7 +92,7 @@ def _refuse(reason: str = "not_in_knowledge_base") -> Answer:
 
 
 def answer_question(question, *, llm, search) -> Answer:
-    chunks = search(question, n_results=5)
+    chunks = search(question, n_results=8)
     if not chunks:
         return _refuse()
     payload = llm.generate_json(

@@ -8,6 +8,8 @@ You will be given a user question and a set of retrieved context chunks, each wr
 
 Answer using ONLY information present in the provided context chunks. Do not use outside knowledge, do not guess, and do not fill gaps with plausible-sounding information.
 
+When dated sources disagree, prefer the source with the later published date.
+
 If the context chunks do not contain enough information to answer the question, set answerable to false and refusal_reason to "not_in_knowledge_base".
 
 If the question requires current/live data (e.g. today's market levels, this week's new IPOs) that a static knowledge base cannot have, set answerable to false and refusal_reason to "requires_current_data".
