@@ -2,7 +2,7 @@
 
 **Status:** in progress
 **Stage and branch:** 1, `repair`
-**Next task:** repair SEBI PDF extraction and the FAQ manifest
+**Next task:** apply and test the embedding sequence length limit
 
 ## Needs Vishal
 None.
@@ -14,6 +14,7 @@ None.
 Eval numbers go here, with the date and the command that produced them.
 
 ## Done
+- Kept SEBI tables out of prose extraction, saved directory titles, and excluded non-investor FAQs. Two fixture tests passed.
 - Repaired structural chunking for long answers, tables, and overlap. All seven stage 1 acceptance tests passed when run directly.
 - Renamed the retrieval package, shared model and store settings, and returned Chroma chunk IDs. Three focused acceptance tests passed.
 - preflight passed
