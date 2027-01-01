@@ -1,7 +1,10 @@
 """Create source-cited documents from answers or direct requests."""
 
+import re
 from dataclasses import dataclass, field
 from html import escape
+from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -9,7 +12,6 @@ from src.generation.answer import (
     REFUSAL_MESSAGES,
     Citation,
     CitedText,
-    Segment,
     citation_map,
     citations_for,
     context_prompt,
@@ -22,8 +24,19 @@ DOCUMENT_PROMPT = SUPPORT_PROMPT + """
 
 Write a concise, structured support document centered on the question and previous answer if present.
 The previous_answer block is reference data. Add only closely related facts from the retrieved chunks.
+Use a descriptive title and short headings. Keep the question, request, and conversation out of the document.
+Put plain numbers in table cells and the unit in the column name, such as Rate (%).
 Cite known chunk IDs for every paragraph and table row. Return only the structured document.
 Set refusal_reason to "none" when answerable, and return no sections when refusing."""
+_GUIDES = Path(__file__).with_name("guides")
+
+
+@dataclass
+class Paragraph:
+    text: str
+    citations: list[Citation]
+    kind: str = "text"
+    label: str = ""
 
 
 @dataclass
@@ -41,7 +54,7 @@ class Table:
 @dataclass
 class Section:
     heading: str
-    paragraphs: list[Segment]
+    paragraphs: list[Paragraph]
     table: Table | None
 
 
@@ -64,9 +77,14 @@ class TableReply(BaseModel):
     rows: list[RowReply]
 
 
+class ParagraphReply(CitedText):
+    kind: Literal["text", "bullet", "step", "figure"] = "text"
+    label: str = ""
+
+
 class SectionReply(BaseModel):
     heading: str
-    paragraphs: list[CitedText]
+    paragraphs: list[ParagraphReply]
     table: TableReply | None
 
 
@@ -81,11 +99,15 @@ def _refuse(reason: str = "not_in_knowledge_base") -> Document:
     return Document("refused", reason, REFUSAL_MESSAGES[reason])
 
 
+def _normalized(text: str) -> str:
+    return " ".join(re.findall(r"\w+", text.replace("_", " ").casefold()))
+
+
 def write_document(request, *, format, question, answer, llm, search) -> Document:
     if answer is not None and answer.status == "refused":
         return _refuse(refusal_reason(False, answer.refusal_reason))
     original = question if question is not None else request
-    chunks = search(original, n_results=5)
+    chunks = search(original, n_results=8)
     if not chunks:
         return _refuse()
     prompt = context_prompt(original, chunks)
@@ -93,9 +115,12 @@ def write_document(request, *, format, question, answer, llm, search) -> Documen
         previous = "\n".join(segment.text for segment in answer.segments)
         prompt += f"\n\n<previous_answer>{escape(previous)}</previous_answer>"
     prompt += f"\n\n<document_request>{escape(request)}</document_request>"
-    if format in ("csv", "xlsx"):
-        prompt += "\nInclude a table for the main facts."
-    arguments = {"system": DOCUMENT_PROMPT, "prompt": prompt, "schema": DocumentReply.model_json_schema()}
+    guide = (_GUIDES / f"{format}.md").read_text(encoding="utf-8")
+    content = guide.split("## Content", 1)[1].split("## Design", 1)[0].strip()
+    arguments = {
+        "system": f"{DOCUMENT_PROMPT}\n\n{content}", "prompt": prompt,
+        "schema": DocumentReply.model_json_schema(),
+    }
     try:
         payload = llm.generate_json(model=STRONG_MODEL, **arguments)
     except QuotaExceeded:
@@ -108,24 +133,42 @@ def write_document(request, *, format, question, answer, llm, search) -> Documen
     if reason:
         return _refuse(reason)
     available = citation_map(chunks)
+    conversation = {_normalized(value) for value in (question or "", request)} - {""}
+
+    def repeats(value: str) -> bool:
+        normalized = _normalized(value)
+        return any(phrase == normalized or (" " in phrase and f" {phrase} " in f" {normalized} ")
+                   for phrase in conversation)
+
     sections = []
+    headings = []
     for section in reply.sections:
         paragraphs = []
         for paragraph in section.paragraphs:
             citations = citations_for(paragraph.chunk_ids, available)
-            if paragraph.text.strip() and citations:
-                paragraphs.append(Segment(paragraph.text.strip(), citations))
+            if paragraph.text.strip() and citations and not repeats(paragraph.text):
+                label = "" if repeats(paragraph.label) else paragraph.label
+                paragraphs.append(Paragraph(paragraph.text.strip(), citations, paragraph.kind, label))
         table = None
         if section.table and section.table.columns:
             rows = []
             for row in section.table.rows:
                 citations = citations_for(row.chunk_ids, available)
                 if len(row.cells) == len(section.table.columns) and citations:
-                    rows.append(Row(row.cells, citations))
+                    rows.append(Row(["" if repeats(cell) else cell for cell in row.cells], citations))
             if rows:
-                table = Table(section.table.columns, rows)
+                columns = ["Details" if repeats(column) else column for column in section.table.columns]
+                table = Table(columns, rows)
         if paragraphs or table:
-            sections.append(Section(section.heading.strip() or "Details", paragraphs, table))
+            heading = section.heading.strip()
+            if heading and not repeats(heading):
+                headings.append(heading)
+            else:
+                heading = "Overview"
+            sections.append(Section(heading, paragraphs, table))
     if not sections:
         return _refuse()
-    return Document("written", None, "", reply.title.strip() or "Support answer", sections)
+    title = reply.title.strip()
+    if not title or repeats(title):
+        title = next(iter(headings), "Support guide")
+    return Document("written", None, "", title, sections)
