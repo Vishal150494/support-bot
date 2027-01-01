@@ -2,7 +2,7 @@
 
 **Status:** in progress
 **Stage and branch:** 2, `scrapping`
-**Next task:** make Zerodha and AMFI scraping resumable and record fetch timestamps
+**Next task:** carry SEBI fetch timestamps through PDF parsing and chunk metadata
 
 ## Needs Vishal
 None.
@@ -14,6 +14,7 @@ None.
 Eval numbers go here, with the date and the command that produced them.
 
 ## Done
+- Made Zerodha and AMFI article scraping resumable with default headers, robots rules, and UTC fetch timestamps. The resume fixture passed.
 - Backed up all 31 data files and stopped tracking `data/`. Rechecked that every local file matches the backup.
 - Finished stage 1 and removed the obsolete camera error log. Ruff passed. Pytest reported 11 passed, 80 skipped, and one dependency warning.
 - Applied and tested the embedding sequence length limit before encoding.
