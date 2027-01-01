@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Investor Support</title>
+  <link rel="stylesheet" href="/static/chat.css">
+  <script src="/static/chat.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <span class="brand">Investor Support</span>
+      <span class="coverage">Zerodha · AMFI · SEBI</span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="chat" aria-label="Support chat">
+      <div class="intro" id="intro">
+        <h1>How can I help?</h1>
+        <p>Ask about trading accounts, order types, mutual fund mechanics, or Indian securities rules.</p>
+      </div>
+      <div class="messages" id="messages" role="log" aria-label="Conversation"></div>
+    </section>
+    <form class="composer" id="composer">
+      <label for="question">Your question</label>
+      <div class="compose-row">
+        <textarea id="question" name="question" rows="2" required maxlength="500"
+          placeholder="Ask a support question" aria-describedby="privacy"></textarea>
+        <button class="send" type="submit">Send</button>
+      </div>
+      <p id="privacy">Keep account numbers and other personal details out of the chat.</p>
+      <p class="status" id="status" role="status"></p>
+    </form>
+  </main>
+</body>
+</html>

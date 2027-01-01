@@ -6,12 +6,14 @@ import re
 import secrets
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict
+from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from src.api.limits import Limits, PersonalLimit, ServiceBusy
@@ -24,6 +26,7 @@ from src.generation.answer import answer_question
 from src.generation.llm import GeminiLLM, LLMError, QuotaExceeded
 
 _COOKIE = "support_visitor"
+_STATIC = Path(__file__).with_name("static")
 _FORMATS = {
     "pdf": "application/pdf",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -182,6 +185,12 @@ def create_app(*, llm, search, settings: Settings) -> FastAPI:
     def download(document_id: str, request: Request):
         title, format, content = owned(document_id, "document", request.state.visitor)
         return Response(content, media_type=_FORMATS[format], headers={"Content-Disposition": _disposition(title, format)})
+
+    app.mount("/static", StaticFiles(directory=_STATIC), name="static")
+
+    @app.get("/")
+    def page():
+        return FileResponse(_STATIC / "index.html")
 
     return app
 
