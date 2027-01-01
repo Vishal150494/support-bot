@@ -63,3 +63,12 @@ def test_retrieved_text_cannot_leave_its_data_block():
     compact = prompt.lower().replace(" ", "")
     assert compact.count("</context_chunk>") == 1
     assert compact.count("<context_chunk") == 1
+
+
+def test_model_sees_source_dates_and_current_addresses():
+    dated = chunk("c1", "Complain at https://www.scores.gov.in or scores.gov.in today. See scores.sebi.gov.in too.")
+    dated["source_url"] = "https://www.sebi.gov.in/sebi_data/faqfiles/oct-2024/1.pdf"
+    _, llm = ask([refused("not_in_knowledge_base")], chunks=[dated])
+    prompt = llm.calls[0]["prompt"]
+    assert 'published="2024-10"' in prompt
+    assert "scores.gov.in" not in prompt and "www.scores" not in prompt and prompt.count("scores.sebi.gov.in") == 3

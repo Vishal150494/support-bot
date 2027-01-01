@@ -103,9 +103,13 @@ rejecting mismatched embeddings.
    - `reciprocal_rank_fusion(rankings: list[list[str]], k=60) -> list[str]`
    - `KeywordIndex(chunks)` with `search(query, n_results=5) -> list[str]`. It returns chunk ids, ignores case, and
      returns nothing when no word matches.
-   - `search(query, n_results=5) -> list[dict]`, with the same fields as `search_text`.
+   - `search(query, n_results=5) -> list[dict]`, with the same fields as `search_text`. Fuse at least the top 30 of each
+     ranking, then cut to `n_results`.
+   - The keyword index also covers the words in the last part of `source_url` and every `alternate_urls` entry. Zerodha
+     puts an article's question there, and merged copies would lose theirs otherwise.
 2. Compare both searches with stage 3's command. Hybrid becomes the default only if hit rate at 5 improves, or stays
    equal while hit rate at 1 improves. Otherwise vector search stays the default. Record both sets of numbers.
+3. Set the default search in one place. The app, the demo and both evals use it.
 
 **Check:** acceptance tests, then the recorded comparison.
 
@@ -124,7 +128,10 @@ rejecting mismatched embeddings.
    it; anything malformed raises `LLMError`.
 4. Titles and URLs come only from the retrieved chunks. Drop unknown chunk ids, then claims with no source left. If
    nothing remains, refuse with `not_in_knowledge_base`. If search finds nothing, refuse without calling the model.
-5. Put each chunk in one `<context_chunk id="...">` block. Remove anything in its title or text that could open or
+5. Use the top 8 search results. Put each chunk in one `<context_chunk id="...">` block. Chunks from SEBI addresses such
+   as `faqfiles/oct-2024/` also get `published="2024-10"`. Tell the model to prefer the later one when chunks disagree.
+   `src/config.py` holds `REPLACED_ADDRESSES`, starting with `scores.gov.in` to `scores.sebi.gov.in`; apply it to chunk
+   text before the model sees it. Remove anything in its title or text that could open or
    close such a block.
 6. Start from the existing system prompt in `src/generation/prompt.py`.
 7. `scripts/demo.py`: a command-line chat that survives errors.
@@ -145,53 +152,76 @@ answerable question that was refused.
 ## Stage 7: Documents
 
 A document is a file built around an answer the user already has. Someone asks "What is a SIP for beginners?", reads
-the answer, then says "Can you give me that as a PDF?" The file presents that answer as a clear, structured document.
-It may add closely related facts from the same sources, but it doesn't start new research or change the subject.
+the answer, then says "I'd like this nicely formatted in a PDF." The file presents that answer as a clear, structured
+document. It may add closely related facts from the same sources, but it doesn't start new research.
+
+**A file contains only the content.** It never contains the user's question, request or any part of the conversation.
 
 1. `src/documents/intent.py`: `requested_format(message) -> str | None`, by fixed rules without a model call.
-   - Returns "pdf", "docx", "xlsx", "csv" or "md" when the user asks for a file. Word and "document" mean "docx",
-     Excel and "spreadsheet" mean "xlsx", and "file", "artifact" or "download" with no named format mean "pdf".
-   - Returns `None` for questions that only mention such words, for example "What documents do I need?" or "How do I
-     download my tax statement as a PDF?" When unsure, return `None`: the page also has buttons.
+   - "pdf"; "docx" for Word; "pptx" for PowerPoint, PPT, slides or presentation; "xlsx" for Excel or spreadsheet;
+     "csv"; "md" for Markdown. "document", "file", "artifact" or "download" with no named format mean "pdf".
+   - People ask in many ways: "create a CSV", "I would like to have this response in a PDF", "can I get that as
+     slides". The request may come in the second sentence of a message.
+   - Returns `None` for questions that only mention such words, for example "What documents do I need?", "How do I
+     download my tax statement as a PDF?" or "Give me the steps to download the contract note as a PDF". When unsure,
+     return `None`: stage 8 has a second check.
 2. `src/documents/writer.py`: `write_document(request, *, format, question, answer, llm, search) -> Document`
    - `question` and `answer` are the previous question and its `Answer`, or both `None` if there is none. Then treat
      `request` as the question.
    - `Document`: `status` ("written" or "refused"), `refusal_reason`, `message`, `title`, `sections`
-   - section: `heading`, `paragraphs`, `table` (or `None`); paragraph: `text`, `citations`
+   - section: `heading`, `paragraphs`, `table` (or `None`); paragraph: `text`, `kind`, `label`, `citations`
+   - `kind` is "text", "bullet", "step" or "figure". `label` is a short name for a bullet, or the number of a figure.
+     Both are optional in the model's reply. When missing, they are "text" and "".
    - table: `columns`, `rows`; row: `cells`, `citations`
    - If the previous answer was a refusal, refuse with the same reason and don't call the model.
 3. One model request per document. Search with the previous question, and send the chunks, the previous answer and the
-   request, under the same data-block rules as stage 5. Ask for a table when the format is "csv" or "xlsx".
+   request, under the same data-block rules as stage 5. Tell the model to:
+   - write a descriptive title that isn't the user's question, and short headings;
+   - put plain numbers in table cells and the unit in the column name, such as "Rate (%)";
+   - follow the format's guide, which decides when to use steps, bullets, figures and tables.
+     `src/documents/guides/<format>.md` has one guide per format, written by Claude and approved by Vishal. Add only the
+     "Content" part of the requested guide to the system prompt. The "Design" part is for the code in step 6, because
+     the model never draws the file.
 4. Use `gemini-3.8-flash`. If it raises `QuotaExceeded`, try once with `gemini-3.5-flash-lite`.
 5. The model replies with `answerable`, `refusal_reason`, `title` and `sections`: `heading`, `paragraphs` (`text`,
-   `chunk_ids`) and `table` (`columns`, and `rows` of `cells` and `chunk_ids`) or null. Apply stage 5's citation rules
-   to every paragraph and row. Drop rows with the wrong number of cells, then empty tables and sections. If nothing
-   remains, refuse with `not_in_knowledge_base`. A malformed reply raises `LLMError`.
-6. `src/documents/export.py`: `export(document, format) -> bytes`
-   - Every format contains all paragraphs, all tables and every source URL.
-   - "csv" and "xlsx": one row per paragraph or table row, with its source. CSV is UTF-8 with a byte order mark, so
-     Excel shows the rupee sign.
-   - "csv" and "xlsx": text starting with `=`, `+`, `-`, `@`, a tab or a carriage return must not run as a formula.
-     Put an apostrophe in front, except for plain numbers.
-   - "pdf": use `assets/fonts/DejaVuSans.ttf` so the rupee sign prints. "md": escape HTML from the model.
+   `kind`, `label`, `chunk_ids`) and `table` (`columns`, and `rows` of `cells` and `chunk_ids`) or null. Apply stage
+   5's citation rules to every paragraph and row. Drop rows with the wrong number of cells, then empty tables and
+   sections. If nothing remains, refuse with `not_in_knowledge_base`. A malformed reply raises `LLMError`. If the title
+   repeats the question or the request (ignoring case, spacing and punctuation), use the first heading that doesn't, or
+   "Support guide". Replace such a heading with "Overview". The model's promise isn't enough here.
+6. `src/documents/export.py`: `export(document, format) -> bytes`. Follow the "Design" part of each guide. **Vishal has
+   approved the look.** Adapt `docs/design/reference_export.py`, and compare your output with the samples beside it.
+   - Every format shows labels, for example "Stock SIP: Set up on Kite."
+   - PDF, Word, PowerPoint and Markdown: numbered citations such as [1] in the text, and one numbered source list at the
+     end with the article title as a link. Raw web addresses are never printed in a PDF, Word or PowerPoint file.
+   - PDF fonts: IBM Plex Sans, with DejaVu Sans for missing characters.
+   - CSV: only the tables, with the columns first and a "Source" column last. Without a table, one row per paragraph.
+     UTF-8 with a byte order mark.
+   - Excel: one sheet per table with real numbers, and a "Notes" sheet for the text.
+   - CSV and Excel text must not run as a formula. Put an apostrophe in front, except for plain numbers.
+   - Markdown: escape HTML from the model.
 
-**Check:** acceptance tests. Live, once possible: ask one question about SIPs, make all five formats, open each one and
-look at it.
+**Check:** acceptance tests. Then render a PDF, a Word file and a presentation to images and look at every page for
+cut-off, overlapping or crowded text.
 
 ## Stage 8: App
 
 1. `src/api/settings.py`: `Settings` with `database_path`, `requests_per_minute`, `requests_per_day`,
    `strong_requests_per_day`, `questions_per_visitor_per_day`, `questions_per_address_per_day`,
-   `documents_per_visitor_per_day` and `max_wait_seconds`. Defaults: 10, 450, 18, 15, 100, 5 and 60. These stay below the free limits third parties report;
-   note under "Needs Vishal" that he should compare them with his limits in Google AI Studio.
+   `documents_per_visitor_per_day` and `max_wait_seconds`. Defaults: 10, 450, 18, 15, 100, 5 and 60. These stay below
+   the free limits third parties report; note under "Needs Vishal" that he should compare them with his limits in
+   Google AI Studio.
 2. `strong_requests_per_day` limits `gemini-3.8-flash`, whose free quota is much smaller (about 20 a day). When it is
    used up, the limiter raises `QuotaExceeded` for that model only, so documents continue on Flash-Lite.
 3. `src/api/main.py`: `create_app(*, llm, search, settings) -> FastAPI`
    - `POST /api/ask` with `question` and optional `previous_answer_id`. Normally returns the `Answer` fields plus
-     `kind: "answer"` and a new random `answer_id`. If `requested_format` finds a format, it makes a document instead.
-   - `POST /api/documents` with `answer_id` and `format`: the same, for the page's buttons.
-   - Both return `kind: "document"`, `status`, `message`, `refusal_reason`, `title`, `format` and `document_id` (null if
-     refused) when they make a document.
+     `kind: "answer"` and a new random `answer_id`. If `requested_format` finds a format, it makes a document instead and
+     returns `kind: "document"`, `status`, `message`, `refusal_reason`, `title`, `format` and `document_id` (null if
+     refused).
+   - Second check for unusual wording: the answer model's reply has an optional `file_request` ("none", or one of the six
+     formats). If it names a format and there is a previous answer, make the document. Never save such a reply.
+   - Without a previous answer, ignore `file_request` and return the answer as usual.
+   - There is no other way to start a document, so remove `POST /api/documents`.
    - `GET /api/documents/{document_id}`: the file, as an attachment. Build the file name from the title, using letters,
      digits, spaces, `_` and `-` only.
    - Answer and document ids work only for the visitor who created them; anyone else gets a 404. Delete both after 24
@@ -204,10 +234,11 @@ look at it.
 6. Visitors are counted by a random cookie (`HttpOnly`, `SameSite`) and by address. Store the address only as a keyed
    hash, and delete counters after two days. Trust a forwarded address only from a configured proxy.
 7. Save answers by normalised question (case and spacing). Reuse them until the index changes. Don't save errors.
-8. The page is a chat. Each answer has buttons for PDF, Word, Excel, CSV and Markdown, and typing "give me that as a
-   PDF" works too. It sends the latest `answer_id` with the next message, shows sources as links, a waiting state, and a note not to enter personal
-   details. Plain HTML, CSS and JavaScript in separate files. Insert all text with `textContent`, and allow only
-   `http` and `https` links. Send `Content-Security-Policy: default-src 'self'` and `X-Content-Type-Options: nosniff`.
+8. The page is a chat. **Answers have no download buttons:** a file is made only when the user asks for one. One line in
+   the introduction says that they can. The page sends the latest `answer_id` with the next message, and shows sources
+   as links, a waiting state, and a note not to enter personal details. Plain HTML, CSS and JavaScript in separate
+   files. Insert all text with `textContent`, and allow only `http` and `https` links. Send `Content-Security-Policy:
+   default-src 'self'` and `X-Content-Type-Options: nosniff`.
 
 **Check:** acceptance tests, then run the app and try one question and its PDF in a browser if one is available.
 
