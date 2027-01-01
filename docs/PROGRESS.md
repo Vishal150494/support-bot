@@ -2,7 +2,7 @@
 
 **Status:** in progress
 **Stage and branch:** 8, `api`
-**Next task:** wire the API routes, visitor-owned files, and answer cache
+**Next task:** connect the browser chat to the API and verify the question-to-PDF flow
 
 ## Needs Vishal
 - After corpus preparation finishes, open `notebooks/embed_colab.ipynb` in Colab, select a T4 GPU, and run the cells in order. Upload `data/processed/chunks.jsonl` when prompted. Download `embeddings.npy` and `embeddings.meta.json` into `data/processed/` beside the uploaded chunks file. Let Codex know when both files are in place so it can run `poetry run python scripts/build_index.py load`.
@@ -21,6 +21,7 @@ None.
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Wired concurrent API requests, visitor-owned answers and documents, a normalized answer cache, and safe downloads. Twenty focused API acceptance tests passed before adding the static page.
 - Added SQLite-backed model and visitor limits, including the strong-model allowance and keyed address hashes.
 - Exported PDF, Word, Excel, CSV, and Markdown with citations, rupee support, and spreadsheet formula protection. Ruff passed. Pytest reported 75 passed, 21 skipped, and one dependency warning.
 - Added direct file-request detection and document generation with citation validation and strong-model quota fallback.

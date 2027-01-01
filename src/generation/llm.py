@@ -38,13 +38,15 @@ class GeminiLLM:
         except Exception:
             raise LLMError("Could not initialize Gemini") from None
 
-    def generate_json(self, *, model, system, prompt, schema) -> dict:
+    def generate_json(self, *, model, system, prompt, schema, before_attempt=None) -> dict:
         config = types.GenerateContentConfig(
             system_instruction=system,
             response_mime_type="application/json",
             response_json_schema=schema,
         )
         for attempt in range(self.attempts):
+            if before_attempt is not None:
+                before_attempt(model)
             try:
                 response = self.client.models.generate_content(model=model, contents=prompt, config=config)
                 payload = json.loads(response.text or "")
