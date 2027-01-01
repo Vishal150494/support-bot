@@ -7,13 +7,14 @@ Output:
 Run parse_sebi_pdfs.py next to extract text.
 """
 
-import json
 import time
 from pathlib import Path
 from urllib.parse import urljoin
 
 import requests
 from bs4 import BeautifulSoup
+
+from src.ingestion.scraping import fetch_time, robots_for, save_records, saved_records
 
 FAQ_DIRECTORY_URL = "https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doFaq=yes"
 BASE_URL = "https://www.sebi.gov.in"
@@ -84,42 +85,46 @@ def discover_pdfs() -> list[tuple[str, str, str, str]]:
 
 
 def download_pdf(url: str, dest: Path) -> bool:
-    if dest.exists():
-        print(f"  Already exists: {dest.name}")
-        return True
-    try:
-        resp = requests.get(url, timeout=30, stream=True)
-        resp.raise_for_status()
-        dest.write_bytes(resp.content)
-        return True
-    except requests.RequestException as e:
-        print(f"  FAIL {url}: {e}")
+    resp = requests.get(url, timeout=30)
+    if resp.status_code in (404, 410):
         return False
+    resp.raise_for_status()
+    if not resp.content.startswith(b"%PDF-"):
+        print(f"  SKIP {url}: expected a PDF")
+        return False
+    pending = dest.with_suffix(".tmp")
+    pending.write_bytes(resp.content)
+    pending.replace(dest)
+    return True
 
 
 def run() -> None:
     PDF_DIR.mkdir(parents=True, exist_ok=True)
-
+    robots = robots_for(BASE_URL, REQUEST_DELAY)
+    agent = requests.utils.default_user_agent()
+    if not robots.can_fetch(agent, FAQ_DIRECTORY_URL):
+        raise PermissionError("SEBI robots.txt disallows its FAQ directory")
     pdfs = discover_pdfs()
     print(f"Found {len(pdfs)} relevant PDFs on SEBI FAQ directory")
 
-    manifest_records: list[dict] = []
+    manifest = saved_records(MANIFEST_PATH)
     for i, (url, filename, category, title) in enumerate(pdfs):
-        print(f"[{i+1}/{len(pdfs)}] {filename}  ({category})")
         dest = PDF_DIR / filename
-        ok = download_pdf(url, dest)
-        if ok:
-            manifest_records.append({
-                "filename": filename, "source_url": url, "source_category": category, "title": title,
-            })
-        if i < len(pdfs) - 1:
-            time.sleep(REQUEST_DELAY)
+        if not robots.can_fetch(agent, url) or (manifest.get(url, {}).get("fetched_at") and dest.exists()):
+            continue
+        print(f"[{i+1}/{len(pdfs)}] {filename} ({category})")
+        time.sleep(REQUEST_DELAY)
+        if download_pdf(url, dest):
+            manifest[url] = {
+                "filename": filename, "source_url": url, "source_category": category,
+                "title": title, "fetched_at": fetch_time(),
+            }
+            save_records(MANIFEST_PATH, manifest)
 
-    with MANIFEST_PATH.open("w", encoding="utf-8") as f:
-        for rec in manifest_records:
-            f.write(json.dumps(rec) + "\n")
-
-    print(f"Done. {len(manifest_records)} PDFs downloaded. Manifest at {MANIFEST_PATH}")
+    current = {url: manifest[url] for url, *_ in pdfs if url in manifest}
+    if pdfs:
+        save_records(MANIFEST_PATH, current)
+    print(f"{len(current)} current PDFs in {MANIFEST_PATH}")
 
 
 if __name__ == "__main__":

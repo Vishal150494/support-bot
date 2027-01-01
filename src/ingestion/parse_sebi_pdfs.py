@@ -82,6 +82,7 @@ def run() -> None:
                 "source_category": entry["source_category"],
                 "source_url": entry["source_url"],
                 "title": entry.get("title") or _title_from_filename(entry["filename"]),
+                "fetched_at": entry.get("fetched_at"),
                 "text": text,
             }
             out.write(json.dumps(record, ensure_ascii=False) + "\n")

@@ -1,7 +1,7 @@
 import json
 from types import SimpleNamespace
 
-from src.ingestion import scrape_zerodha, scraping
+from src.ingestion import chunk, scrape_zerodha, scraping
 
 
 def test_zerodha_saves_each_article_and_only_resumes_missing_ones(tmp_path, monkeypatch):
@@ -36,3 +36,21 @@ def test_zerodha_saves_each_article_and_only_resumes_missing_ones(tmp_path, monk
     assert all(record["fetched_at"].endswith("+00:00") for record in records)
     assert calls.count(first) == calls.count(second) == 1
     assert denied not in calls
+
+
+def test_chunk_carries_fetch_timestamp(tmp_path, monkeypatch):
+    source = tmp_path / "cleaned.jsonl"
+    output = tmp_path / "chunks.jsonl"
+    record = {
+        "source_url": "https://example.test",
+        "source_domain": "sebi",
+        "source_category": "test",
+        "title": "Example",
+        "text": "A sample fact.",
+        "fetched_at": "2026-06-01T00:00:00+00:00",
+    }
+    source.write_text(json.dumps(record) + "\n", encoding="utf-8")
+    monkeypatch.setattr(chunk, "CLEANED_FILE", source)
+    monkeypatch.setattr(chunk, "OUTPUT_FILE", output)
+    chunk.run()
+    assert json.loads(output.read_text(encoding="utf-8"))["fetched_at"] == record["fetched_at"]

@@ -68,6 +68,7 @@ def build() -> None:
                     "source_category": r["source_category"],
                     "source_url":      r["source_url"],
                     "title":           r["title"],
+                    **({"fetched_at": r["fetched_at"]} if r.get("fetched_at") else {}),
                 }
                 for r in batch_recs
             ],
