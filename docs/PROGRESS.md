@@ -1,8 +1,8 @@
 # Progress
 
 **Status:** in progress
-**Stage and branch:** 8, `api`
-**Next task:** open the stage 8 pull request, then start the setup guide and report on `report`
+**Stage and branch:** 9, `report`
+**Next task:** verify setup in a fresh folder and finish the live results after corpus preparation and Colab
 
 ## Needs Vishal
 - After corpus preparation finishes, open `notebooks/embed_colab.ipynb` in Colab, select a T4 GPU, and run the cells in order. Upload `data/processed/chunks.jsonl` when prompted. Download `embeddings.npy` and `embeddings.meta.json` into `data/processed/` beside the uploaded chunks file. Let Codex know when both files are in place so it can run `poetry run python scripts/build_index.py load`.
@@ -12,6 +12,7 @@
 - Stage 6 live check waits for the same inputs. Run `poetry run python -m eval.run_answers` and record refused questions, wrong reasons, and answerable questions that were refused.
 - Stage 7 live check waits for the same inputs. Ask about SIPs and inspect all five exported formats from the answer.
 - Compare the model-rate defaults in `src/api/settings.py` with the limits shown for your Gemini project in Google AI Studio.
+- Hosting comparison, checked 2027-01-01. A local machine with enough RAM can run FastAPI, Chroma, and the embedding model without a hosting subscription. Hugging Face CPU Basic offers 16 GB RAM with ephemeral disk and no hourly hardware cost, but new compute-backed Docker and Gradio Spaces require a paid plan. A community GPU grant can cover upgrades for approved Spaces, with no guarantee of approval or compute-plan eligibility. To verify an independent free hosted option, authorize requests to `www.oracle.com` and `docs.oracle.com` for Always Free terms. [Spaces overview](https://huggingface.co/docs/hub/spaces-overview) · [Community GPU grants](https://huggingface.co/docs/hub/spaces-gpus)
 
 ## Plan issues
 None.
@@ -22,6 +23,7 @@ None.
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Drafted the setup guide and the evaluation report with verified local results and outstanding live checks.
 - Finished the browser chat and download flow. Ruff and the JavaScript syntax check passed. Pytest reported 97 passed and one dependency warning.
 - Wired concurrent API requests, visitor-owned answers and documents, a normalized answer cache, and safe downloads. Twenty focused API acceptance tests passed before adding the static page.
 - Added SQLite-backed model and visitor limits, including the strong-model allowance and keyed address hashes.
