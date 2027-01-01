@@ -1,12 +1,13 @@
 # Progress
 
 **Status:** in progress
-**Stage and branch:** 3, `eval`
-**Next task:** open the stage 3 pull request, then start hybrid search on `retriev`
+**Stage and branch:** 4, `retriev`
+**Next task:** open the stage 4 pull request, then start the answer pipeline on `generation`
 
 ## Needs Vishal
 - After corpus preparation finishes, open `notebooks/embed_colab.ipynb` in Colab, select a T4 GPU, and run the cells in order. Upload `data/processed/chunks.jsonl` when prompted. Download `embeddings.npy` and `embeddings.meta.json` into `data/processed/` beside the uploaded chunks file. Let Codex know when both files are in place so it can run `poetry run python scripts/build_index.py load`.
 - The vector retrieval evaluation waits for the rebuilt index.
+- Run `poetry run python -m eval.run_retrieval --compare` after the index is ready. Keep vector retrieval as the default until the comparison supports switching.
 
 ## Plan issues
 None.
@@ -16,6 +17,7 @@ None.
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Added BM25 search, reciprocal rank fusion, and the comparison command. Ruff passed. Pytest reported 17 passed, 77 skipped, and one dependency warning.
 - Added retrieval hit rates at 1, 3, and 5 and a missed-question list. Ruff passed. Pytest reported 15 passed, 79 skipped, and one dependency warning.
 - Finished stage 2 local code and tests. Ruff passed. Pytest reported 14 passed, 80 skipped, and one dependency warning. Live preparation and the Colab index remain open.
 - Updated the Colab notebook to hash the exact uploaded chunks and download the embedding metadata alongside the array.

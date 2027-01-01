@@ -35,6 +35,18 @@ def _collection() -> chromadb.Collection:
     )
 
 
+def _result(chunk_id: str, text: str, meta: dict, score: float) -> dict:
+    return {
+        "text": text,
+        "chunk_id": chunk_id,
+        "source_domain": meta["source_domain"],
+        "source_category": meta["source_category"],
+        "source_url": meta["source_url"],
+        "title": meta["title"],
+        "score": score,
+    }
+
+
 def search_text(
     query: str,
     n_results: int = 5,
@@ -66,22 +78,12 @@ def search_text(
 
     res = col.query(**kwargs)
 
-    results = []
-    for chunk_id, doc, meta, dist in zip(
-        res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0]
-    ):
-        results.append(
-            {
-                "text":            doc,
-                "chunk_id":        chunk_id,
-                "source_domain":   meta["source_domain"],
-                "source_category": meta["source_category"],  # fix: was "source_caegory"
-                "source_url":      meta["source_url"],
-                "title":           meta["title"],
-                "score":           round(1 - dist, 4),  # cosine distance -> similarity
-            }
+    return [
+        _result(chunk_id, doc, meta, round(1 - dist, 4))
+        for chunk_id, doc, meta, dist in zip(
+            res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0]
         )
-    return results
+    ]
 
 
 def run() -> None:
