@@ -6,8 +6,10 @@ returns the top-n chunks with metadata and cosine similarity scores.
 
 from __future__ import annotations
 
-import chromadb
+from threading import Lock
 from typing import TYPE_CHECKING
+
+import chromadb
 
 from src import config
 
@@ -16,15 +18,17 @@ if TYPE_CHECKING:
 
 # Module-level cache — avoids reloading the model on every search call
 _model: SentenceTransformer | None = None
+_model_lock = Lock()
 
 
 def _get_model() -> SentenceTransformer:
     global _model
-    if _model is None:
-        from sentence_transformers import SentenceTransformer
+    with _model_lock:
+        if _model is None:
+            from sentence_transformers import SentenceTransformer
 
-        _model = SentenceTransformer(config.MODEL_ID)
-    return _model
+            _model = SentenceTransformer(config.MODEL_ID)
+        return _model
 
 
 def _collection() -> chromadb.Collection:
