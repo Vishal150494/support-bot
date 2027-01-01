@@ -1,0 +1,6 @@
+﻿Order type,Rate (%),Charged on,Applies to,Source
+Equity intraday,0.025,Trade value,Sell side only,https://support.zerodha.com/category/account-opening/resident-individual/ri-charges/articles/how-is-the-securities-transaction-tax-stt-calculated
+Equity delivery,0.1,Trade value,Buy and sell sides,https://support.zerodha.com/category/account-opening/resident-individual/ri-charges/articles/how-is-the-securities-transaction-tax-stt-calculated
+Futures,0.05,Trade value,Sell side only,https://support.zerodha.com/category/account-opening/resident-individual/ri-charges/articles/how-is-the-securities-transaction-tax-stt-calculated
+"Options, shorted",0.15,Premium,Shorted options,https://support.zerodha.com/category/account-opening/resident-individual/ri-charges/articles/how-is-the-securities-transaction-tax-stt-calculated
+"Options, exercised",0.15,Intrinsic value,Options bought and exercised,https://support.zerodha.com/category/account-opening/resident-individual/ri-charges/articles/how-is-the-securities-transaction-tax-stt-calculated
