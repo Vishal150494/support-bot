@@ -23,7 +23,8 @@ class QuotaExceeded(LLMError):
 
 
 class GeminiLLM:
-    def __init__(self):
+    def __init__(self, *, attempts=3):
+        self.attempts = min(max(attempts, 1), 3)
         key = os.environ.get("GEMINI_API_KEY")
         if not key:
             key = dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("GEMINI_API_KEY")
@@ -43,7 +44,7 @@ class GeminiLLM:
             response_mime_type="application/json",
             response_json_schema=schema,
         )
-        for attempt in range(3):
+        for attempt in range(self.attempts):
             try:
                 response = self.client.models.generate_content(model=model, contents=prompt, config=config)
                 payload = json.loads(response.text or "")
@@ -61,6 +62,6 @@ class GeminiLLM:
                 raise LLMError("Gemini returned invalid structured data") from None
             except Exception:
                 raise LLMError("Gemini request failed") from None
-            if attempt < 2:
+            if attempt + 1 < self.attempts:
                 time.sleep(2 ** attempt)
-        raise LLMError("Gemini did not respond after three attempts")
+        raise LLMError("Gemini was temporarily unavailable")
