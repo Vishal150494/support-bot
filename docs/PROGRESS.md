@@ -2,7 +2,7 @@
 
 **Status:** stage 9 code and local checks complete, live Gemini verification assigned to Vishal
 **Stage and branch:** 9, `report`
-**Next task:** log unexpected API exceptions without request or provider details
+**Next task:** verify the PR #14 review fixes in CI, then await Vishal's live Gemini results
 
 ## Needs Vishal
 - Run `poetry run python -m eval.run_answers --output data/eval/answers-round2.json` from the project root. Use the first ten answerable results for the Stage 5 check. Review all refusal reasons and any refused answerable questions for Stage 6.
@@ -16,6 +16,7 @@ The revised chunks cover all 42 distinct keys in `eval/questions.json`, includin
 The page acceptance test rejects the capitalized word `Markdown` anywhere in the HTML and scripts, including an introductory sentence. The page uses lowercase `markdown` in the introduction and download label.
 
 ## Results
+- PR #14 review fixes passed Ruff and all 205 local tests. Pytest reported one AnyIO deprecation warning.
 - Round 2 local retrieval. Vector hit rates at 1, 3, and 5 were 24/30, 26/30, and 28/30. Hybrid scored 24/30, 28/30, and 29/30 and became the shared default. Vector missed `q01` and `q23`. Hybrid missed `q27`.
 - Before round 2, Vishal's `poetry run python -m eval.run_answers` results were verified from the 40 saved responses. 26 of 30 answers cited an expected source. All 10 refusals had the expected reason.
 - Reviewer reading and the top ten vector hits for `q01`, `q23`, and `q29` are in `eval/report.md`. Their expected results first appear at ranks 21, 6, and 1 respectively, counting alternate URLs.
@@ -28,6 +29,7 @@ The page acceptance test rejects the capitalized word `Markdown` anywhere in the
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- PR #14 review fix 5. Logged unexpected exception types and code locations while keeping the existing response and excluding request and provider details.
 - PR #14 review fix 4. Serialized lazy embedding model initialization so simultaneous first requests share one load.
 - PR #14 review fix 3. Limited documents to 30 per address per day by default and made address and visitor document counters transactional.
 - PR #14 review fix 2. Required a reference to the previous answer for ambiguous file requests and recognized common conversational introductions.

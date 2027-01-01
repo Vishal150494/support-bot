@@ -2,6 +2,7 @@
 
 import asyncio
 import ipaddress
+import logging
 import re
 import secrets
 from contextlib import asynccontextmanager, suppress
@@ -24,6 +25,7 @@ from src.documents.writer import write_document
 from src.generation.answer import answer_question
 from src.generation.llm import GeminiLLM, LLMError, QuotaExceeded
 
+_LOGGER = logging.getLogger(__name__)
 _COOKIE = "support_visitor"
 _STATIC = Path(__file__).with_name("static")
 _FORMATS = {
@@ -121,7 +123,13 @@ def create_app(*, llm, search, settings: Settings) -> FastAPI:
             response = JSONResponse({"message": "Support is busy or at its daily limit. Please try later."}, status_code=503)
         except LLMError:
             response = JSONResponse({"message": "The model couldn’t complete your request. Please try again."}, status_code=502)
-        except Exception:
+        except Exception as error:
+            frame = error.__traceback__
+            while frame.tb_next is not None:
+                frame = frame.tb_next
+            route = getattr(request.scope.get("route"), "path", "unmatched route")
+            _LOGGER.error("Unexpected %s on %s in %s at line %d",
+                          type(error).__name__, route, frame.tb_frame.f_code.co_name, frame.tb_lineno)
             response = JSONResponse({"message": "Support couldn’t complete your request. Please try again."}, status_code=502)
         if new_visitor:
             response.set_cookie(_COOKIE, request.state.visitor, max_age=86400, httponly=True,
