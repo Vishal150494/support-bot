@@ -14,8 +14,6 @@ import json
 import numpy as np
 from pathlib import Path
 
-from sentence_transformers import SentenceTransformer
-
 from src import config
 
 PROCESSED_DIR = Path(__file__).parents[2] / "data" / "processed"
@@ -38,7 +36,10 @@ def run() -> None:
     if long:
         print(f"  ⚠  {long} chunk(s) exceed {MAX_SEQ_LEN} tokens and will be truncated")
 
+    from sentence_transformers import SentenceTransformer
+
     model = SentenceTransformer(config.MODEL_ID)
+    model.max_seq_length = MAX_SEQ_LEN
     embeddings = model.encode_document(
         texts,
         batch_size=BATCH_SIZE,
