@@ -1,19 +1,20 @@
 """Scrapes Zerodha Support Center articles via sitemap and saves as JSONL.
 
 Output: data/raw/zerodha/articles.jsonl
-Each line: {source_domain, source_category, source_url, title, text}
+Each line: {source_domain, source_category, source_url, title, text, fetched_at}
 """
 
-import json
 import re
-import time
 from pathlib import Path
 from xml.etree import ElementTree
 
 import requests
 from bs4 import BeautifulSoup
 
-SITEMAP_URL = "https://support.zerodha.com/sitemap.xml"
+from src.ingestion.scraping import fetch_time, robots_for, scrape_articles
+
+BASE_URL = "https://support.zerodha.com"
+SITEMAP_URL = f"{BASE_URL}/sitemap.xml"
 EXCLUDE_PATH = "/contact-us"
 REQUEST_DELAY = 1.5  # seconds — be a polite crawler
 OUTPUT_DIR = Path(__file__).parents[2] / "data" / "raw" / "zerodha"
@@ -21,7 +22,7 @@ OUTPUT_DIR = Path(__file__).parents[2] / "data" / "raw" / "zerodha"
 # Capture top-level category (group 1) and immediate subcategory (group 2).
 # URLs: /category/{top}/{subcat}/[{subsub}/]articles/{slug}
 ARTICLE_PATTERN = re.compile(
-    r"support\.zerodha\.com/category/([^/]+)/([^/]+)/(?:[^/]+/)*articles/([^?#]+)"
+    r"https://support\.zerodha\.com/category/([^/]+)/([^/]+)/(?:[^/]+/)*articles/([^?#]+)"
 )
 
 # Subcategory checked first (more specific); top-level is the fallback.
@@ -60,14 +61,14 @@ def fetch_article_urls(limit: int | None = None) -> list[tuple[str, str, str]]:
     from collections import defaultdict
     by_cat: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
     for loc in root.findall(".//sm:loc", ns):
-        url = loc.text.strip()
+        url = (loc.text or "").strip()
         if EXCLUDE_PATH in url:
             continue
-        m = ARTICLE_PATTERN.search(url)
+        m = ARTICLE_PATTERN.match(url)
         if m:
             by_cat[m.group(1)].append((url, m.group(1), m.group(2)))
 
-    if not limit:
+    if not limit or not by_cat:
         return [item for items in by_cat.values() for item in items]
 
     per_cat = max(1, limit // len(by_cat))
@@ -79,12 +80,10 @@ def fetch_article_urls(limit: int | None = None) -> list[tuple[str, str, str]]:
 
 def scrape_article(url: str, top_cat: str, subcat: str) -> dict | None:
     """Fetch one article page and return a raw record, or None on failure."""
-    try:
-        resp = requests.get(url, timeout=15)
-        resp.raise_for_status()
-    except requests.RequestException as e:
-        print(f"  SKIP {url}: {e}")
+    resp = requests.get(url, timeout=15)
+    if resp.status_code in (404, 410):
         return None
+    resp.raise_for_status()
 
     soup = BeautifulSoup(resp.text, "html.parser")
 
@@ -108,30 +107,19 @@ def scrape_article(url: str, top_cat: str, subcat: str) -> dict | None:
         "source_domain": "zerodha",
         "source_category": category,
         "source_url": url,
+        "fetched_at": fetch_time(),
         "title": title_el.get_text(strip=True),
         "text": body_el.get_text(separator="\n", strip=True),
     }
 
 
 def run(limit: int | None = 10) -> None:
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    output_path = OUTPUT_DIR / "articles.jsonl"
-
+    robots = robots_for(BASE_URL, REQUEST_DELAY)
+    if not robots.can_fetch(requests.utils.default_user_agent(), SITEMAP_URL):
+        raise PermissionError("Zerodha robots.txt disallows its sitemap")
     urls = fetch_article_urls(limit=limit)
-    print(f"Fetched sitemap: {len(urls)} article URLs (limit={limit})")
-
-    written = 0
-    with output_path.open("w", encoding="utf-8") as f:
-        for i, (url, top_cat, subcat) in enumerate(urls):
-            print(f"[{i+1}/{len(urls)}] {url}")
-            record = scrape_article(url, top_cat, subcat)
-            if record:
-                f.write(json.dumps(record, ensure_ascii=False) + "\n")
-                written += 1
-            if i < len(urls) - 1:
-                time.sleep(REQUEST_DELAY)
-
-    print(f"Done. {written}/{len(urls)} articles written to {output_path}")
+    print(f"Found {len(urls)} Zerodha article URLs")
+    scrape_articles(urls, OUTPUT_DIR / "articles.jsonl", scrape_article, robots, REQUEST_DELAY)
 
 
 if __name__ == "__main__":

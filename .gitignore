@@ -40,5 +40,6 @@ support-bot-build-guide.md
 .poetry-cache/
 
 # Local app state
+/data/
 data-backup/
 *.sqlite3

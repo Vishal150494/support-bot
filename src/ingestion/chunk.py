@@ -5,7 +5,7 @@ Tables repeat their header and split answers repeat their question.
 
 Input:  data/processed/cleaned.jsonl
 Output: data/processed/chunks.jsonl
-  {chunk_id, text, source_domain, source_category, source_url, title}
+  {chunk_id, text, source_domain, source_category, source_url, title, fetched_at}
 """
 
 import hashlib
@@ -149,6 +149,7 @@ def run() -> None:
                     "source_category": record["source_category"],
                     "source_url": record["source_url"],
                     "title": record["title"],
+                    "fetched_at": record.get("fetched_at"),
                 }
                 f_out.write(json.dumps(chunk_record, ensure_ascii=False) + "\n")
                 written += 1

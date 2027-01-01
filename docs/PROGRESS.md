@@ -1,19 +1,26 @@
 # Progress
 
 **Status:** in progress
-**Stage and branch:** 1, `repair`
-**Next task:** open the stage 1 pull request, then start stage 2 on `scrapping`
+**Stage and branch:** 2, `scrapping`
+**Next task:** open the stage 2 pull request, then start retrieval evaluation on `eval`
 
 ## Needs Vishal
-None.
+- After corpus preparation finishes, open `notebooks/embed_colab.ipynb` in Colab, select a T4 GPU, and run the cells in order. Upload `data/processed/chunks.jsonl` when prompted. Download `embeddings.npy` and `embeddings.meta.json` into `data/processed/` beside the uploaded chunks file. Let Codex know when both files are in place so it can run `poetry run python scripts/build_index.py load`.
 
 ## Plan issues
 None.
 
 ## Results
-Eval numbers go here, with the date and the command that produced them.
+- 2027-01-01. `poetry run python -u scripts/build_index.py prepare` is running. Zerodha's sitemap yielded 1,459 URLs. The final corpus and eval source coverage are pending.
+- 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Finished stage 2 local code and tests. Ruff passed. Pytest reported 14 passed, 80 skipped, and one dependency warning. Live preparation and the Colab index remain open.
+- Updated the Colab notebook to hash the exact uploaded chunks and download the embedding metadata alongside the array.
+- Added the prepare and verified load commands. The load fixture rejected mismatched chunks, preserved the old index on refusal, and replaced it with a fresh collection on success.
+- Made SEBI downloads resumable and carried fetch times through parsing, chunks, and Chroma metadata. Legacy records retain an unknown fetch time until refreshed.
+- Made Zerodha and AMFI article scraping resumable with default headers, robots rules, and UTC fetch timestamps. The resume fixture passed.
+- Backed up all 31 data files and stopped tracking `data/`. Rechecked that every local file matches the backup.
 - Finished stage 1 and removed the obsolete camera error log. Ruff passed. Pytest reported 11 passed, 80 skipped, and one dependency warning.
 - Applied and tested the embedding sequence length limit before encoding.
 - Kept SEBI tables out of prose extraction, saved directory titles, and excluded non-investor FAQs. Two fixture tests passed.

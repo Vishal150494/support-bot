@@ -32,6 +32,8 @@ def test_manifest_uses_link_titles_and_skips_noninvestor_pdfs(tmp_path, monkeypa
     """
     response = SimpleNamespace(text=html, raise_for_status=lambda: None)
     monkeypatch.setattr(scrape_sebi.requests, "get", lambda *args, **kwargs: response)
+    monkeypatch.setattr(scrape_sebi, "robots_for", lambda *args: SimpleNamespace(can_fetch=lambda *args: True))
+    monkeypatch.setattr(scrape_sebi.time, "sleep", lambda _: None)
     monkeypatch.setattr(scrape_sebi, "download_pdf", lambda url, path: path.touch() is None)
     manifest = tmp_path / "manifest.jsonl"
     monkeypatch.setattr(scrape_sebi, "MANIFEST_PATH", manifest)
@@ -41,6 +43,7 @@ def test_manifest_uses_link_titles_and_skips_noninvestor_pdfs(tmp_path, monkeypa
     assert [(r["filename"], r["title"]) for r in records] == [
         ("investors.pdf", "Mutual Fund FAQs for Investors")
     ]
+    assert records[0]["fetched_at"].endswith("+00:00")
 
     (tmp_path / "old-faq.pdf").touch()
     records.append({"filename": "old-faq.pdf", "source_url": "https://example.test", "source_category": "test"})
@@ -52,3 +55,4 @@ def test_manifest_uses_link_titles_and_skips_noninvestor_pdfs(tmp_path, monkeypa
     parse_sebi_pdfs.run()
     output = (tmp_path / "sebi_parsed.jsonl").read_text(encoding="utf-8").splitlines()
     assert [json.loads(line)["title"] for line in output] == ["Mutual Fund FAQs for Investors", "Old Faq"]
+    assert json.loads(output[0])["fetched_at"] == records[0]["fetched_at"]
