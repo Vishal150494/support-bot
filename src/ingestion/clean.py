@@ -47,7 +47,7 @@ def run() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     output_path = OUTPUT_DIR / "cleaned.jsonl"
 
-    seen_fingerprints: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     written = skipped_short = skipped_dupe = 0
 
     with output_path.open("w", encoding="utf-8") as out:
@@ -63,17 +63,17 @@ def run() -> None:
                     if cleaned is None:
                         skipped_short += 1
                         continue
-                    # Deduplicate on leading 200 chars of text
-                    fp = cleaned["text"][:200]
-                    if fp in seen_fingerprints:
+                    # Distinct source URLs remain available for citations.
+                    key = (cleaned["source_url"], cleaned["text"])
+                    if key in seen:
                         skipped_dupe += 1
                         continue
-                    seen_fingerprints.add(fp)
+                    seen.add(key)
                     out.write(json.dumps(cleaned, ensure_ascii=False) + "\n")
                     written += 1
 
     print(
-        f"Done. {written} written, {skipped_short} too-short, {skipped_dupe} dupes → {output_path}"
+        f"Done. {written} written, {skipped_short} too-short, {skipped_dupe} dupes -> {output_path}"
     )
 
 

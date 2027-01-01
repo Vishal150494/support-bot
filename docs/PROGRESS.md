@@ -2,27 +2,30 @@
 
 **Status:** in progress
 **Stage and branch:** 9, `report`
-**Next task:** verify setup in a fresh folder and finish the live results after corpus preparation and Colab
+**Next task:** wait for the matching Colab files, load the index, and finish the live checks
 
 ## Needs Vishal
-- After corpus preparation finishes, open `notebooks/embed_colab.ipynb` in Colab, select a T4 GPU, and run the cells in order. Upload `data/processed/chunks.jsonl` when prompted. Download `embeddings.npy` and `embeddings.meta.json` into `data/processed/` beside the uploaded chunks file. Let Codex know when both files are in place so it can run `poetry run python scripts/build_index.py load`.
+- Open `notebooks/embed_colab.ipynb` in Colab, select a T4 GPU, and run the cells in order. Upload the final `data/processed/chunks.jsonl` when prompted. Download `embeddings.npy` and `embeddings.meta.json` into `data/processed/` beside the uploaded chunks file. Let Codex know when both files are in place so it can run `poetry run python scripts/build_index.py load`. Keep the chunks file unchanged.
 - The vector retrieval evaluation waits for the rebuilt index.
 - Run `poetry run python -m eval.run_retrieval --compare` after the index is ready. Keep vector retrieval as the default until the comparison supports switching.
 - Stage 5 live check waits for the rebuilt index and a Gemini key available to the application. Run ten answerable questions and record the results.
 - Stage 6 live check waits for the same inputs. Run `poetry run python -m eval.run_answers` and record refused questions, wrong reasons, and answerable questions that were refused.
 - Stage 7 live check waits for the same inputs. Ask about SIPs and inspect all five exported formats from the answer.
 - Compare the model-rate defaults in `src/api/settings.py` with the limits shown for your Gemini project in Google AI Studio.
-- Hosting comparison, checked 2027-01-01. A local machine with enough RAM can run FastAPI, Chroma, and the embedding model without a hosting subscription. Hugging Face CPU Basic offers 16 GB RAM with ephemeral disk and no hourly hardware cost, but new compute-backed Docker and Gradio Spaces require a paid plan. A community GPU grant can cover upgrades for approved Spaces, with no guarantee of approval or compute-plan eligibility. To verify an independent free hosted option, authorize requests to `www.oracle.com` and `docs.oracle.com` for Always Free terms. [Spaces overview](https://huggingface.co/docs/hub/spaces-overview) · [Community GPU grants](https://huggingface.co/docs/hub/spaces-gpus)
+- Hosting comparison handed over to Vishal's reviewer. Initial findings checked 2027-01-01. Local hosting can use an existing machine with enough RAM. Hugging Face CPU Basic offers 16 GB RAM with ephemeral disk and no hourly hardware charge, and its current documentation says new compute-backed Docker and Gradio Spaces require a paid plan. A community GPU grant may cover an approved upgrade. [Spaces overview](https://huggingface.co/docs/hub/spaces-overview) · [Community GPU grants](https://huggingface.co/docs/hub/spaces-gpus)
 
 ## Plan issues
-None.
+No source keys are missing from the scraped records or the final chunks. All 42 distinct keys in `eval/questions.json` were found.
 
 ## Results
 - 2027-01-01. Browser smoke test with fake retrieval and a fake model passed. Submitted a SIP question, saw its source link, generated a PDF from the answer, and verified the downloaded file's text and source.
-- 2027-01-01. `poetry run python -u scripts/build_index.py prepare` is running. Zerodha's sitemap yielded 1,459 URLs. The final corpus and eval source coverage are pending.
+- 2027-01-01. The live `prepare` process fetched and parsed the sources, then stopped on a Windows console encoding error while printing the cleaning summary. After correcting the output and preserving distinct source URLs, `poetry run python -m src.ingestion.clean` and `poetry run python -m src.ingestion.chunk` completed from those saved records without repeating the network requests.
+- 2027-01-01. Final corpus by source, counted from the raw JSONL, cleaned JSONL, and final chunks. Zerodha has 1,466 documents and 2,820 chunks. AMFI has 23 documents and 159 chunks. SEBI has 18 documents and 802 chunks. Total 1,507 documents and 3,781 chunks. Seven retained Zerodha records have no known fetch timestamp.
+- 2027-01-01. Final `data/processed/chunks.jsonl` is 4,706,242 bytes with SHA-256 `f74c9a00eeda4464c75ff1932a27fab2a1960126aade4e29b7c3d2c2f0357c90`. Do not run preparation or chunking again after this handoff.
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Audited the corpus against all 42 eval source keys, fixed cleaning that dropped distinct source URLs, and froze the final chunks for Colab. Ruff passed. Pytest reported 98 passed and one dependency warning.
 - Drafted the setup guide and the evaluation report with verified local results and outstanding live checks.
 - Finished the browser chat and download flow. Ruff and the JavaScript syntax check passed. Pytest reported 97 passed and one dependency warning.
 - Wired concurrent API requests, visitor-owned answers and documents, a normalized answer cache, and safe downloads. Twenty focused API acceptance tests passed before adding the static page.
