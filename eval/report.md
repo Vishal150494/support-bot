@@ -6,14 +6,32 @@ The supported Python range is 3.11–3.13. The Stage 8 run on Windows passed Ruf
 
 In a fresh local checkout, `poetry install --without ml` succeeded, Ruff passed, and pytest reported 97 passing tests with the same warning. An offline check used the preserved raw backup to exercise PDF parsing, cleaning, and chunking without a second live scrape. After fixing a Windows console encoding error in the cleaning summary, the isolated checkout produced 1,957 chunks from the backup.
 
-## Live evaluation pending
+## Live retrieval
+
+On 2027-01-01, `poetry run python scripts/build_index.py load` verified the revised Colab metadata and rebuilt the Chroma collection with 3,157 chunks. `poetry run python -m eval.run_retrieval --compare` evaluated 30 answerable questions.
+
+| Search | Hit rate at 1 | Hit rate at 3 | Hit rate at 5 |
+| --- | ---: | ---: | ---: |
+| Vector | 24/30 (80.0%) | 26/30 (86.7%) | 28/30 (93.3%) |
+| Hybrid | 22/30 (73.3%) | 27/30 (90.0%) | 28/30 (93.3%) |
+
+Both searches missed the same questions at rank 5.
+
+- `q01` — What documents do I need to open a trading account online?
+- `q23` — How do I add a nominee to my demat account?
+
+Vector remains the default. Both modes tied at rank 5, and vector scored higher at rank 1. The better hit rate at rank 5 passed the 0.8 gate.
+
+## Live answer, refusal, and document checks
 
 | Check | Result |
 | --- | --- |
 | Corpus and eval source coverage | All 42 expected source keys occur in raw records and final chunks |
-| Vector and hybrid hit rates at 1, 3, and 5 | Awaiting the rebuilt Chroma index |
-| Answer and refusal evaluation | Awaiting the rebuilt index and access to Gemini |
-| SIP export inspection and browser chat with Gemini | Awaiting the same prerequisites |
+| Gemini probe using `q02` | The application returned `Gemini is missing its API key` before sending a request |
+| Stage 5 answers and Stage 6 refusals | Blocked on application access to `GEMINI_API_KEY` |
+| Stage 7 SIP export inspection | Blocked on the same key |
+
+The application's `.env` path exists, and initialization returned the same message inside and outside the sandbox. This run sent zero Gemini requests and produced no live answer text.
 
 Retrieval hit rate measures whether an expected source appears in the result set. The answer check counts answers citing an expected source, and the refusal check compares returned reasons with the expected labels. Neither check establishes the factual accuracy of every sentence.
 
