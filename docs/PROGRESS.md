@@ -2,10 +2,10 @@
 
 **Status:** in progress
 **Stage and branch:** 2, `scrapping`
-**Next task:** run live corpus preparation and update the Colab notebook while it runs
+**Next task:** verify the live corpus and current SEBI and AMFI expense-ratio sources
 
 ## Needs Vishal
-None.
+- After corpus preparation finishes, open `notebooks/embed_colab.ipynb` in Colab, select a T4 GPU, and run the cells in order. Upload `data/processed/chunks.jsonl` when prompted. Download `embeddings.npy` and `embeddings.meta.json` into `data/processed/` beside the uploaded chunks file. Let Codex know when both files are in place so it can run `poetry run python scripts/build_index.py load`.
 
 ## Plan issues
 None.
@@ -14,6 +14,7 @@ None.
 Eval numbers go here, with the date and the command that produced them.
 
 ## Done
+- Updated the Colab notebook to hash the exact uploaded chunks and download the embedding metadata alongside the array.
 - Added the prepare and verified load commands. The load fixture rejected mismatched chunks, preserved the old index on refusal, and replaced it with a fresh collection on success.
 - Made SEBI downloads resumable and carried fetch times through parsing, chunks, and Chroma metadata. Legacy records retain an unknown fetch time until refreshed.
 - Made Zerodha and AMFI article scraping resumable with default headers, robots rules, and UTC fetch timestamps. The resume fixture passed.
