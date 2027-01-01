@@ -16,12 +16,13 @@ from pathlib import Path
 
 from sentence_transformers import SentenceTransformer
 
+from src import config
+
 PROCESSED_DIR = Path(__file__).parents[2] / "data" / "processed"
 EMBED_FILE = Path(__file__).parents[2] / "data" / "processed" / "embeddings.npy"
 
 CHUNKS_FILE = PROCESSED_DIR / "chunks.jsonl"
 
-MODEL_ID = "Qwen/Qwen3-Embedding-0.6B"
 BATCH_SIZE = 8
 MAX_SEQ_LEN = 2048 # ~8000 chars; truncates oversized SEBI PDF chunks
 
@@ -30,14 +31,14 @@ def run() -> None:
         raise FileNotFoundError(f"Run chunk.py first: {CHUNKS_FILE}")
     
     texts = [json.loads(line)["text"] for line in CHUNKS_FILE.open(encoding="utf-8")]
-    print(f"Embedding {len(texts)} chunks with {MODEL_ID}")
+    print(f"Embedding {len(texts)} chunks with {config.MODEL_ID}")
 
     # Warn if any chunk will be truncated
     long = sum(1 for t in texts if len(t) // 4 > MAX_SEQ_LEN)
     if long:
         print(f"  ⚠  {long} chunk(s) exceed {MAX_SEQ_LEN} tokens and will be truncated")
 
-    model = SentenceTransformer(MODEL_ID)
+    model = SentenceTransformer(config.MODEL_ID)
     embeddings = model.encode_document(
         texts,
         batch_size=BATCH_SIZE,

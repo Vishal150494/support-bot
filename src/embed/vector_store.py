@@ -19,19 +19,18 @@ import chromadb
 import numpy as np
 from pathlib import Path
 
+from src import config
+
 PROCESSED_DIR = Path(__file__).parents[2] / "data" / "processed"
 CHUNKS_FILE   = PROCESSED_DIR / "chunks.jsonl"
 EMBED_FILE    = PROCESSED_DIR / "embeddings.npy"
-DB_DIR        = Path(__file__).parents[2] / "data" / "vectordb"
-
-COLLECTION_NAME = "support-bot"
 UPSERT_BATCH    = 500   # stay well under ChromaDB's internal batch limit
 
 
 def _collection() -> chromadb.Collection:
-    client = chromadb.PersistentClient(path=str(DB_DIR))
+    client = chromadb.PersistentClient(path=str(config.DB_DIR))
     return client.get_or_create_collection(
-        name=COLLECTION_NAME,
+        name=config.COLLECTION_NAME,
         metadata={"hnsw:space": "cosine"},  # embeddings are L2-normalised
     )
 
@@ -52,7 +51,7 @@ def build() -> None:
             "Re-run chunk.py then embed.py to realign."
         )
 
-    print(f"Indexing {len(records)} chunks into '{COLLECTION_NAME}' …")
+    print(f"Indexing {len(records)} chunks into '{config.COLLECTION_NAME}' …")
     col = _collection()
 
     for start in range(0, len(records), UPSERT_BATCH):
@@ -75,7 +74,7 @@ def build() -> None:
         )
         print(f"  upserted {start + len(batch_recs)}/{len(records)}")
 
-    print(f"Done. Collection '{COLLECTION_NAME}' has {col.count()} items -> {DB_DIR}")
+    print(f"Done. Collection '{config.COLLECTION_NAME}' has {col.count()} items -> {config.DB_DIR}")
 
 
 def run() -> None:

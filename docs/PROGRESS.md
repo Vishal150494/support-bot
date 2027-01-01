@@ -1,8 +1,8 @@
 # Progress
 
-**Status:** not started
+**Status:** in progress
 **Stage and branch:** 1, `repair`
-**Next task:** read `docs/PLAN.md`, then start stage 1
+**Next task:** repair structural chunking
 
 ## Needs Vishal
 None.
@@ -14,5 +14,6 @@ None.
 Eval numbers go here, with the date and the command that produced them.
 
 ## Done
+- Renamed the retrieval package, shared model and store settings, and returned Chroma chunk IDs. Three focused acceptance tests passed.
 - preflight passed
 One line per finished task, newest first.

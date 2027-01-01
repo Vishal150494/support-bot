@@ -4,17 +4,15 @@ search_text(query, n_results) embeds the query with encode_query() and
 returns the top-n chunks with metadata and cosine similarity scores.
 """
 
-import sys
-sys.stdout.reconfigure(encoding="utf-8")  # financial text contains ₹ and other non-cp1252 chars
+from __future__ import annotations
 
 import chromadb
-from pathlib import Path
-from sentence_transformers import SentenceTransformer
+from typing import TYPE_CHECKING
 
-DB_DIR = Path(__file__).parents[2] / "data" / "vectordb"  # fix: was "vectodb"
+from src import config
 
-COLLECTION_NAME = "support-bot"
-MODEL_ID = "Qwen/Qwen3-Embedding-0.6B"
+if TYPE_CHECKING:
+    from sentence_transformers import SentenceTransformer
 
 # Module-level cache — avoids reloading the model on every search call
 _model: SentenceTransformer | None = None
@@ -23,14 +21,16 @@ _model: SentenceTransformer | None = None
 def _get_model() -> SentenceTransformer:
     global _model
     if _model is None:
-        _model = SentenceTransformer(MODEL_ID)
+        from sentence_transformers import SentenceTransformer
+
+        _model = SentenceTransformer(config.MODEL_ID)
     return _model
 
 
 def _collection() -> chromadb.Collection:
-    client = chromadb.PersistentClient(path=str(DB_DIR))
+    client = chromadb.PersistentClient(path=str(config.DB_DIR))
     return client.get_or_create_collection(
-        name=COLLECTION_NAME,
+        name=config.COLLECTION_NAME,
         metadata={"hnsw:space": "cosine"},  # embeddings are L2-normalised
     )
 
@@ -67,12 +67,13 @@ def search_text(
     res = col.query(**kwargs)
 
     results = []
-    for doc, meta, dist in zip(
-        res["documents"][0], res["metadatas"][0], res["distances"][0]
+    for chunk_id, doc, meta, dist in zip(
+        res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0]
     ):
         results.append(
             {
                 "text":            doc,
+                "chunk_id":        chunk_id,
                 "source_domain":   meta["source_domain"],
                 "source_category": meta["source_category"],  # fix: was "source_caegory"
                 "source_url":      meta["source_url"],
@@ -91,4 +92,7 @@ def run() -> None:
 
 
 if __name__ == "__main__":
+    import sys
+
+    sys.stdout.reconfigure(encoding="utf-8")
     run()
