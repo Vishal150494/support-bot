@@ -1,8 +1,8 @@
 # Progress
 
 **Status:** in progress
-**Stage and branch:** 1, `repair`
-**Next task:** open the stage 1 pull request, then start stage 2 on `scrapping`
+**Stage and branch:** 2, `scrapping`
+**Next task:** make Zerodha and AMFI scraping resumable and record fetch timestamps
 
 ## Needs Vishal
 None.
@@ -14,6 +14,7 @@ None.
 Eval numbers go here, with the date and the command that produced them.
 
 ## Done
+- Backed up all 31 data files and stopped tracking `data/`. Rechecked that every local file matches the backup.
 - Finished stage 1 and removed the obsolete camera error log. Ruff passed. Pytest reported 11 passed, 80 skipped, and one dependency warning.
 - Applied and tested the embedding sequence length limit before encoding.
 - Kept SEBI tables out of prose extraction, saved directory titles, and excluded non-investor FAQs. Two fixture tests passed.
