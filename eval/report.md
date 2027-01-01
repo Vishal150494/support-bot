@@ -6,7 +6,26 @@ The supported Python range is 3.11–3.13. The Stage 8 run on Windows passed Ruf
 
 In a fresh local checkout, `poetry install --without ml` succeeded, Ruff passed, and pytest reported 97 passing tests with the same warning. An offline check used the preserved raw backup to exercise PDF parsing, cleaning, and chunking without a second live scrape. After fixing a Windows console encoding error in the cleaning summary, the isolated checkout produced 1,957 chunks from the backup.
 
-## Live retrieval
+For round 2, the locked installation succeeded in a fresh source folder. The preparation entry point parsed, cleaned, and produced 3,157 chunks from a copy of the current saved scrape with network calls disabled. Ruff passed and pytest reported 185 passed with one AnyIO deprecation warning in the working checkout.
+
+## Round 2 retrieval
+
+`poetry run python -m eval.run_retrieval --compare` used the existing local index. The revised hybrid search indexes article URL words and fuses the top 30 vector and keyword candidates when returning five results.
+
+| Search | Hit rate at 1 | Hit rate at 3 | Hit rate at 5 |
+| --- | ---: | ---: | ---: |
+| Vector | 24/30 (80.0%) | 26/30 (86.7%) | 28/30 (93.3%) |
+| Hybrid | 24/30 (80.0%) | 28/30 (93.3%) | 29/30 (96.7%) |
+
+Hybrid is the shared default because it scored higher at rank 5. Vector missed `q01` (account-opening documents) and `q23` (adding a nominee). Hybrid missed `q27` (the meaning of expense ratio).
+
+## Round 2 export and browser checks
+
+Rendered the guide with steps, options, and key figures and the rates table with long cells as PDF, Word, and PowerPoint. Inspected all three PDF pages, three Word pages, and twelve PowerPoint slides. LibreOffice rendered the Office files, and Poppler rasterized every page. The Word table repeated its header and continued one long row across the page break. No clipped or overlapping text was observed. Compared title hierarchy and styling with the approved sample PDF and presentation. Samples are in local `data/samples/`.
+
+In a browser using fakes, a SIP question displayed a cited answer. A typed PDF request produced a downloadable file with the answer and its linked source. Round 2 live Gemini checks are assigned to Vishal.
+
+## Retrieval before round 2
 
 On 2027-01-01, `poetry run python scripts/build_index.py load` verified the revised Colab metadata and rebuilt the Chroma collection with 3,157 chunks. `poetry run python -m eval.run_retrieval --compare` evaluated 30 answerable questions.
 
@@ -20,9 +39,9 @@ Both searches missed the same questions at rank 5.
 - `q01` — What documents do I need to open a trading account online?
 - `q23` — How do I add a nominee to my demat account?
 
-Vector remains the default. Both modes tied at rank 5, and vector scored higher at rank 1. The better hit rate at rank 5 passed the 0.8 gate.
+Vector was the default at the time. Both modes tied at rank 5, and vector scored higher at rank 1. The better hit rate at rank 5 passed the 0.8 gate.
 
-## Automatic answer and refusal results
+## Automatic answer and refusal results before round 2
 
 Vishal ran `poetry run python -m eval.run_answers` in his terminal. Reporting again from the 40 saved results gave **26 of 30 answers citing an expected source** and **10 of 10 refusals with the expected reason**. The automatic answer check flagged `q01`, `q22`, `q23`, and `q30`. The reviewer findings below leave those scores unchanged. Live SIP export inspection remains pending.
 
@@ -118,7 +137,7 @@ The answer says only the tender-offer method is currently used, then gives instr
 
 Sources cited in the saved answer. <https://support.zerodha.com/category/console/corporate-actions/buyback/articles/buyback> · <https://www.sebi.gov.in/sebi_data/faqfiles/apr-2025/1745562493117.pdf> · <https://support.zerodha.com/category/console/corporate-actions/buyback/articles/open-market-buyback>
 
-## Vector retrieval diagnostics
+## Vector retrieval diagnostics before round 2
 
 The tables show the first ten results from each local top-50 vector search. Expected-source ranks include alternate URLs. The excerpts are the first 100 characters of each stored chunk, with line breaks shown as ↵.
 

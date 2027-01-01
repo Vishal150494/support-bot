@@ -1,13 +1,14 @@
 # Progress
 
-**Status:** in progress
+**Status:** stage 9 code and local checks complete, live Gemini verification assigned to Vishal
 **Stage and branch:** 9, `report`
-**Next task:** verify the file samples and final checks, then open the replacement pull request
+**Next task:** verify the replacement pull request checks, then await Vishal's live Gemini results
 
 ## Needs Vishal
-- Vishal will run the remaining live commands in his terminal. For Stage 7, ask about SIPs and inspect all five exported formats. The live app check still needs a question and PDF.
+- Run `poetry run python -m eval.run_answers --output data/eval/answers-round2.json` from the project root. Use the first ten answerable results for the Stage 5 check. Review all refusal reasons and any refused answerable questions for Stage 6.
+- Run `poetry run uvicorn src.api.main:create_default_app --factory --no-proxy-headers --no-access-log` from the project root and open `http://127.0.0.1:8000`. Ask “What is a SIP for beginners?” and ask for the answer as PDF, Word, PowerPoint, Excel, CSV, and Markdown in follow-up messages. Open each file for Stage 7. The question and its PDF also cover the Stage 8 live app check.
 - Compare the model-rate defaults in `src/api/settings.py` with the limits shown for your Gemini project in Google AI Studio.
-- Hosting comparison handed over to Vishal's reviewer. Initial findings checked 2027-01-01. Local hosting can use an existing machine with enough RAM. Hugging Face CPU Basic offers 16 GB RAM with ephemeral disk and no hourly hardware charge, and its current documentation says new compute-backed Docker and Gradio Spaces require a paid plan. A community GPU grant may cover an approved upgrade. [Spaces overview](https://huggingface.co/docs/hub/spaces-overview) · [Community GPU grants](https://huggingface.co/docs/hub/spaces-gpus)
+- Claude is handling the hosting comparison.
 
 ## Plan issues
 The revised chunks cover all 42 distinct keys in `eval/questions.json`, including keys represented by alternate URLs.
@@ -16,7 +17,7 @@ The page acceptance test rejects the capitalized word `Markdown` anywhere in the
 
 ## Results
 - Round 2 local retrieval. Vector hit rates at 1, 3, and 5 were 24/30, 26/30, and 28/30. Hybrid scored 24/30, 28/30, and 29/30 and became the shared default. Vector missed `q01` and `q23`. Hybrid missed `q27`.
-- Vishal's `poetry run python -m eval.run_answers` results were verified from the 40 saved responses. 26 of 30 answers cite an expected source. All 10 refusals have the expected reason.
+- Before round 2, Vishal's `poetry run python -m eval.run_answers` results were verified from the 40 saved responses. 26 of 30 answers cited an expected source. All 10 refusals had the expected reason.
 - Reviewer reading and the top ten vector hits for `q01`, `q23`, and `q29` are in `eval/report.md`. Their expected results first appear at ranks 21, 6, and 1 respectively, counting alternate URLs.
 - 2027-01-01. Verified the Colab files and loaded 3,157 chunks. Vector hit rates at 1, 3, and 5 were 24/30, 26/30, and 28/30. Hybrid scored 22/30, 27/30, and 28/30. Both missed `q01` and `q23` at rank 5. Vector remains the default because it won at rank 1 and tied at rank 5. The 0.8 gate passed.
 - 2027-01-01. Browser smoke test with fake retrieval and a fake model passed. Submitted a SIP question, saw its source link, generated a PDF from the answer, and verified the downloaded file's text and source.
@@ -27,6 +28,8 @@ The page acceptance test rejects the capitalized word `Markdown` anywhere in the
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Finished the round 2 report and README. In a fresh source folder, Poetry installed successfully and offline preparation produced 3,157 chunks from the saved scrape. Ruff passed, and pytest reported 185 passed with one dependency warning.
+- Rendered and reviewed the three PDF pages, three Word pages, and twelve PowerPoint slides in the round 2 samples. Verified a typed question-to-PDF flow in a browser with fakes.
 - Removed the answer buttons and the document creation route. The introduction lists the six formats people can request in chat.
 - Recognized natural file requests and added the model's uncached second check for follow-up requests.
 - Added PowerPoint and guide-driven document writing. Adapted the approved export designs and widened Word table columns for long cells.

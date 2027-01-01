@@ -1,6 +1,6 @@
 # Investor Support
 
-A support chat for Indian retail investors. It answers questions about broker platform mechanics and securities rules using Zerodha, AMFI, and SEBI sources. Answers link to the retrieved sources. The chat can turn an answer into a PDF, Word document, spreadsheet, CSV, or Markdown file. It refuses investment advice and requests that require live market data.
+A support chat for Indian retail investors. It answers questions about broker platform mechanics and securities rules using Zerodha, AMFI, and SEBI sources. Answers link to the retrieved sources. Ask in chat to turn an answer into a PDF, Word document, PowerPoint presentation, Excel workbook, CSV, or Markdown file. It refuses investment advice and requests that require live market data.
 
 ```mermaid
 flowchart LR
@@ -43,7 +43,9 @@ For a terminal chat, run `poetry run python scripts/demo.py`.
 
 ## Evaluation and limits
 
-See [the evaluation report](eval/report.md) for verification, pending results, and known coverage gaps. Vector search is the default pending its comparison with hybrid search.
+Hybrid search is the default. On the local evaluation set it retrieved an expected source in the top five for 29 of 30 questions. Vector search covered 28 of 30. [Evaluation report](eval/report.md)
+
+The earlier live answer run measured 26 of 30 answers with an expected source and 10 of 10 refusals with the expected reason. Those results predate the current search, answer context, and file changes. [Evaluation report](eval/report.md)
 
 - The corpus is a snapshot. Broker procedures and regulatory sources can change.
 - Citations identify retrieved sources. Check consequential details against the linked source.
