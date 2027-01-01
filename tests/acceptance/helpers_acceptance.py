@@ -40,8 +40,8 @@ def answered(text="A blue order expires after 90 days.", ids=("c2",)):
             "answer_segments": [{"text": text, "chunk_ids": list(ids)}]}
 
 
-def written(title="Blue orders", text="A blue order expires after 90 days.", ids=("c2",), table=None):
-    paragraph = {"text": text, "chunk_ids": list(ids)}
+def written(title="Blue orders", text="A blue order expires after 90 days.", ids=("c2",), table=None, **extra):
+    paragraph = {"text": text, "chunk_ids": list(ids), **extra}
     return {"answerable": True, "refusal_reason": "none", "title": title,
             "sections": [{"heading": "Validity", "paragraphs": [paragraph], "table": table}]}
 

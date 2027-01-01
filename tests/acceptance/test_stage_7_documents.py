@@ -1,10 +1,12 @@
 import csv
 import io
+import pathlib
 import re
 
 import docx
 import openpyxl
 import pdfplumber
+import pptx
 import pytest
 
 from helpers_acceptance import (
@@ -20,13 +22,20 @@ from helpers_acceptance import (
 )
 
 pytestmark = pytest.mark.stage(7)
-FORMATS = ["pdf", "docx", "xlsx", "csv", "md"]
+FORMATS = ["pdf", "docx", "pptx", "xlsx", "csv", "md"]
 QUESTION = "How long does a blue order last?"
 
 
 @pytest.mark.parametrize(("message", "expected"), [
     ("Can you present me that in a downloadable PDF?", "pdf"),
-    ("create document", "docx"),
+    ("create document", "pdf"),
+    ("I am satisfied with your answer. I would like to have this response formatted professionally in a PDF.", "pdf"),
+    ("Thanks! Can I get that as slides?", "pptx"),
+    ("Turn it into a PowerPoint presentation", "pptx"),
+    ("I need these figures in a CSV file for my own calculations", "csv"),
+    ("Could you please export the above to Excel?", "xlsx"),
+    ("I want this as a Word document", "docx"),
+    ("hey, make this a ppt", "pptx"),
     ("Make a Word file out of this", "docx"),
     ("create a spreadsheet", "xlsx"),
     ("Please put that in Excel", "xlsx"),
@@ -39,6 +48,12 @@ QUESTION = "How long does a blue order last?"
     ("Where can I create a CSV for basket orders?", None),
     ("Why was my document rejected?", None),
     ("What is a SIP?", None),
+    ("I need to upload this PDF again, how?", None),
+    ("Give me the steps to download the contract note as a PDF", None),
+    ("Is the contract note sent as a PDF?", None),
+    ("I need help with my rejected document", None),
+    ("Which file formats does Console support for downloads?", None),
+    ("Can I download my P&L statement in Excel from Console?", None),
 ])
 def test_file_requests_are_recognised(message, expected):
     from src.documents.intent import requested_format
@@ -152,6 +167,16 @@ def text_of(data, format):
     if format == "xlsx":
         book = openpyxl.load_workbook(io.BytesIO(data))
         return " ".join(str(v) for sheet in book for row in sheet.iter_rows(values_only=True) for v in row if v is not None)
+    if format == "pptx":
+        text = []
+        for slide in pptx.Presentation(io.BytesIO(data)).slides:
+            text += [r.target_ref for r in slide.part.rels.values() if r.is_external]
+            for shape in slide.shapes:
+                if shape.has_text_frame:
+                    text.append(shape.text_frame.text)
+                if shape.has_table:
+                    text += [cell.text for row in shape.table.rows for cell in row.cells]
+        return " ".join(text)
     return data.decode("utf-8-sig")
 
 
@@ -162,9 +187,231 @@ def test_every_format_keeps_text_table_rupee_sign_and_sources(format):
     table = {"columns": ["Order", "Charge"], "rows": [{"cells": ["Blue", "₹20"], "chunk_ids": ["c1"]}]}
     document, _, _ = write([written(table=table)], format=format)
     text = re.sub(r"\s+", " ", text_of(export(document, format), format))
-    for expected in ("Validity", "expires after 90 days", "Blue", "₹20",
-                     "https://example.test/c1", "https://example.test/c2"):
-        assert expected in text, expected
+    expected = ["Blue", "₹20", "https://example.test/c1"]
+    if format != "csv":
+        expected += ["Validity", "expires after 90 days", "https://example.test/c2"]
+    for part in expected:
+        assert part in text, part
+    assert QUESTION not in text and "Give me that as a file" not in text
+
+
+RATES = {"columns": ["Order", "Rate (%)"], "rows": [
+    {"cells": ["Blue", "0.025"], "chunk_ids": ["c1"]}, {"cells": ["Green", "15"], "chunk_ids": ["c2"]}]}
+
+
+def test_csv_holds_only_the_table_ready_for_calculation():
+    from src.documents.export import export
+
+    document, _, _ = write([written(table=RATES)], format="csv")
+    rows = list(csv.reader(io.StringIO(export(document, "csv").decode("utf-8-sig"))))
+    assert rows[0] == ["Order", "Rate (%)", "Source"]
+    assert [row[:2] for row in rows[1:]] == [["Blue", "0.025"], ["Green", "15"]]
+
+
+def test_csv_without_a_table_still_has_the_text():
+    from src.documents.export import export
+
+    document, _, _ = write([written()], format="csv")
+    text = export(document, "csv").decode("utf-8-sig")
+    assert "expires after 90 days" in text and "https://example.test/c2" in text
+
+
+def test_excel_numbers_are_numbers():
+    from src.documents.export import export
+
+    document, _, _ = write([written(table=RATES)], format="xlsx")
+    rows = list(openpyxl.load_workbook(io.BytesIO(export(document, "xlsx"))).worksheets[0].iter_rows(values_only=True))
+    assert rows[0][:2] == ("Order", "Rate (%)")
+    assert [row[1] for row in rows[1:]] == [0.025, 15]
+
+
+GUIDES = pathlib.Path(__file__).parents[2] / "src" / "documents" / "guides"
+
+
+@pytest.mark.parametrize("format", FORMATS)
+def test_model_gets_the_content_rules_of_the_requested_format_only(format):
+    _, llm, _ = write([written()], format=format)
+    sent = llm.calls[0]["system"] + llm.calls[0]["prompt"]
+    for guide in GUIDES.glob("*.md"):
+        content, design = guide.read_text(encoding="utf-8").split("## Content")[1].split("## Design")
+        assert (content.strip() in sent) == (guide.stem == format), guide.name
+        assert design.strip() not in sent
+    assert {guide.stem for guide in GUIDES.glob("*.md")} == set(FORMATS)
+
+
+def labelled(kind, labels, text="Expires after 90 days."):
+    reply = written()
+    reply["sections"][0]["paragraphs"] = [
+        {"text": text, "kind": kind, "label": label, "chunk_ids": ["c2"]} for label in labels]
+    return reply
+
+
+@pytest.mark.parametrize("format", FORMATS)
+@pytest.mark.parametrize("kind", ["bullet", "figure"])
+def test_labels_appear_in_every_format(format, kind):
+    from src.documents.export import export
+
+    document, _, _ = write([labelled(kind, ["Blue kind", "0.1%"])], format=format)
+    text = text_of(export(document, format), format)
+    assert "Blue kind" in text and "0.1%" in text and "Expires after 90 days." in text
+
+
+@pytest.mark.parametrize("format", FORMATS)
+def test_question_never_becomes_the_title_or_a_heading(format):
+    from src.documents.export import export
+
+    reply = written(title=QUESTION.upper().rstrip("?"))
+    reply["sections"][0]["heading"] = QUESTION
+    document, _, _ = write([reply], format=format)
+    assert document.title.strip() and document.sections[0].heading.strip()
+    asked = re.sub(r"\W+", " ", QUESTION).strip().casefold()
+    assert asked not in re.sub(r"\W+", " ", text_of(export(document, format), format)).casefold()
+
+
+def shapes_with(data, *texts):
+    for slide in pptx.Presentation(io.BytesIO(data)).slides:
+        found = [next((s for s in slide.shapes if s.has_text_frame and text in s.text_frame.text), None) for text in texts]
+        if all(found):
+            return found
+    raise AssertionError(f"No slide holds {texts}")
+
+
+@pytest.mark.parametrize("kind, labels", [("bullet", ["Blue", "Green", "Red"]), ("figure", ["0.1%", "0.025%"])])
+def test_options_and_figures_stand_side_by_side(kind, labels):
+    from src.documents.export import export
+
+    document, _, _ = write([labelled(kind, labels)], format="pptx")
+    shapes = shapes_with(export(document, "pptx"), *labels)
+    assert len({shape.top for shape in shapes}) == 1
+    for left, right in zip(shapes, shapes[1:], strict=False):
+        assert left.left + left.width <= right.left
+    if kind == "figure":
+        assert shapes[0].text_frame.paragraphs[0].runs[0].font.size.pt >= 40
+
+
+def test_many_labelled_options_fall_back_to_a_list():
+    from src.documents.export import export
+
+    labels = [f"Option number {i}" for i in range(9)]
+    document, _, _ = write([labelled("bullet", labels, "A longer text about this option. " * 4)], format="pptx")
+    text = text_of(export(document, "pptx"), "pptx")
+    assert all(label in text for label in labels)
+
+
+def test_pdf_citations_are_never_split_across_lines():
+    from src.documents.export import export
+
+    reply = written()
+    reply["sections"][0]["paragraphs"] = [
+        {"text": "An order waits. " * 5 + "i" * n, "chunk_ids": ["c2"]} for n in range(1, 60)]
+    document, _, _ = write([reply])
+    with pdfplumber.open(io.BytesIO(export(document, "pdf"))) as pdf:
+        lines = [line["text"] for page in pdf.pages for line in page.extract_text_lines()]
+    assert not [line for line in lines if line.count("[") != line.count("]")]
+
+
+def test_pdf_title_has_no_line_under_it():
+    from src.documents.export import export
+
+    document, _, _ = write([written(title="Guide to orders")])
+    with pdfplumber.open(io.BytesIO(export(document, "pdf"))) as pdf:
+        page = pdf.pages[0]
+        heading = page.search("Validity")[0]["top"]
+        marks = [*page.lines, *page.rects, *page.curves]
+    assert not [mark for mark in marks if mark["top"] < heading]
+
+
+def test_slides_have_no_decorative_bars_or_lines():
+    from src.documents.export import export
+
+    document, _, _ = write([written(table=RATES)], format="pptx")
+    for slide in pptx.Presentation(io.BytesIO(export(document, "pptx"))).slides:
+        for shape in slide.shapes:
+            assert shape.is_placeholder or shape.has_table or (shape.has_text_frame and shape.text_frame.text.strip())
+
+
+def test_long_tables_fit_on_slides():
+    from src.documents.export import export
+
+    row = {"cells": ["Blue", "0.025", "A longer note that has to wrap inside its cell because it is long " * 2], "chunk_ids": ["c1"]}
+    table = {"columns": ["Order", "Rate (%)", "Notes"], "rows": [row] * 30}
+    document, _, _ = write([written(table=table)], format="pptx")
+    deck = pptx.Presentation(io.BytesIO(export(document, "pptx")))
+    total = 0
+    for slide in deck.slides:
+        for shape in slide.shapes:
+            if shape.has_table:
+                grid, height = shape.table, 0
+                total += len(grid.rows) - 1
+                for cells in grid.rows:
+                    lines = 1
+                    for cell, column in zip(cells.cells, grid.columns, strict=True):
+                        size = cell.text_frame.paragraphs[0].runs[0].font.size.pt
+                        room = max((column.width.inches - 0.2) / (size * 0.0065), 1)
+                        lines = max(lines, -(-len(cell.text) // room))
+                    height += max(cells.height.inches, lines * size * 1.2 / 72 + 0.1)
+                assert shape.top.inches + height < deck.slide_height.inches - 0.5
+    assert total == 30
+
+
+def test_steps_and_bullets_become_real_lists():
+    from src.documents.export import export
+
+    reply = written(text="Open the app.", kind="step")
+    reply["sections"][0]["paragraphs"] += written(text="Pick blue.", kind="bullet")["sections"][0]["paragraphs"]
+    document, _, _ = write([reply], format="docx")
+    assert [p.kind for p in document.sections[0].paragraphs] == ["step", "bullet"]
+    styles = {p.text.split("\u00a0")[0].strip(): p.style.name
+              for p in docx.Document(io.BytesIO(export(document, "docx"))).paragraphs}
+    assert styles["Open the app."].startswith("List Number") and styles["Pick blue."].startswith("List Bullet")
+    assert "1. Open the app." in export(document, "md").decode()
+
+
+def test_pdf_has_clear_levels_and_no_printed_addresses():
+    from src.documents.export import export
+
+    document, _, _ = write([written(title="Guide to orders")])
+    with pdfplumber.open(io.BytesIO(export(document, "pdf"))) as pdf:
+        lines = [line for page in pdf.pages for line in page.extract_text_lines()]
+        links = [link["uri"] for page in pdf.pages for link in page.hyperlinks if link.get("uri")]
+
+    def look(text):
+        first = next(line for line in lines if text in line["text"])["chars"][0]
+        return first["size"], first["fontname"], first["non_stroking_color"]
+
+    title, heading, body = look("Guide to orders"), look("Validity"), look("A blue order expires")
+    assert title[0] > heading[0] > body[0]
+    assert heading[1] != body[1] and heading[2] != body[2]
+    assert not any("http" in line["text"] for line in lines)
+    assert "https://example.test/c2" in links
+    assert any(line["text"].startswith("Sources") for line in lines)
+
+
+@pytest.mark.parametrize("format", ["docx", "pptx"])
+def test_office_files_link_sources_without_printing_addresses(format):
+    from src.documents.export import export
+
+    document, _, _ = write([written()], format=format)
+    data = io.BytesIO(export(document, format))
+    if format == "docx":
+        visible = " ".join(p.text for p in docx.Document(data).paragraphs)
+    else:
+        visible = " ".join(s.text_frame.text for page in pptx.Presentation(data).slides for s in page.shapes if s.has_text_frame)
+    assert "http" not in visible and "Blue order expiry" in visible and "[1]" in visible
+
+
+def test_presentation_slides_have_titles_and_are_not_crowded():
+    from src.documents.export import export
+
+    reply = written(title="Guide to orders")
+    reply["sections"][0]["paragraphs"] *= 20
+    document, _, _ = write([reply], format="pptx")
+    deck = pptx.Presentation(io.BytesIO(export(document, "pptx")))
+    assert all(slide.shapes.title is not None and slide.shapes.title.text_frame.text for slide in deck.slides)
+    for slide in deck.slides:
+        for shape in slide.shapes:
+            if shape.has_text_frame:
+                assert len(shape.text_frame.paragraphs) <= 8 and len(shape.text_frame.text) <= 700
 
 
 DANGEROUS = ['=HYPERLINK("http://bad.test")', "+1+cmd", "-2+3", "@SUM(A1)", "\t=1+1"]

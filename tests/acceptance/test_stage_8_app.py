@@ -145,18 +145,58 @@ def test_follow_up_turns_the_last_answer_into_a_file(tmp_path):
     assert len(llm.calls) == 2
 
 
-@pytest.mark.parametrize("format", ["pdf", "docx", "xlsx", "csv", "md"])
-def test_buttons_make_every_format(tmp_path, format):
+ASK = {"pdf": "Make that a PDF", "docx": "Put this in Word", "pptx": "Turn it into slides", "xlsx": "Put that in Excel",
+       "csv": "Create a CSV", "md": "Give me this as markdown"}
+
+
+@pytest.mark.parametrize("format", list(ASK))
+def test_every_format_can_be_requested_in_the_chat(tmp_path, format):
     app, _ = build(tmp_path)
 
     async def run():
         async with client(app) as c:
             answer = await chat(c, "What is marker7?")
-            made = await c.post("/api/documents", json={"answer_id": answer["answer_id"], "format": format})
-            return made, await c.get(f"/api/documents/{made.json()['document_id']}")
+            made = await chat(c, ASK[format], answer["answer_id"])
+            return made, await c.get(f"/api/documents/{made['document_id']}")
 
     made, file = asyncio.run(run())
-    assert made.status_code == 200 and file.status_code == 200 and file.content
+    assert made["format"] == format and file.status_code == 200 and file.content
+
+
+def test_unusual_wording_is_caught_by_the_model(tmp_path):
+    message = "Lovely, my father would like to read this on paper"
+
+    def replies(call):
+        if call["model"] == STRONG:
+            return written()
+        return {**echo(call), "file_request": "pdf"} if message in call["prompt"] else echo(call)
+
+    app, llm = build(tmp_path, replies)
+
+    async def run():
+        async with client(app) as c:
+            answer = await chat(c, "What is marker7?")
+            made = await chat(c, message, answer["answer_id"])
+            alone = await chat(c, message)
+            return made, alone
+
+    made, alone = asyncio.run(run())
+    assert (made["kind"], made["format"]) == ("document", "pdf")
+    assert alone["kind"] == "answer"
+    assert [c["model"] for c in llm.calls] == [SMALL, SMALL, STRONG, SMALL]
+
+
+def test_answers_offer_no_download_buttons(tmp_path):
+    app, _ = build(tmp_path)
+
+    async def run():
+        async with client(app) as c:
+            page = (await c.get("/")).text
+            scripts = re.findall(r'src="([^"]+\.js)"', page)
+            return page + "".join([(await c.get(s)).text for s in scripts])
+
+    code = asyncio.run(run())
+    assert "Markdown" not in code and "Export answer" not in code
 
 
 def test_other_visitors_cannot_use_my_answer_or_file(tmp_path):
@@ -167,15 +207,13 @@ def test_other_visitors_cannot_use_my_answer_or_file(tmp_path):
             answer = await chat(me, "What is marker7?")
             made = await chat(me, "Make that a PDF", answer["answer_id"])
             await chat(other, "What is marker8?")
-            body = {"answer_id": answer["answer_id"], "format": "pdf"}
             follow_up = {"question": "Make that a PDF", "previous_answer_id": answer["answer_id"]}
             return [
                 await other.get(f"/api/documents/{made['document_id']}"),
-                await other.post("/api/documents", json=body),
                 await other.post("/api/ask", json=follow_up),
             ]
 
-    assert [r.status_code for r in asyncio.run(run())] == [404, 404, 404]
+    assert [r.status_code for r in asyncio.run(run())] == [404, 404]
 
 
 def test_documents_have_their_own_cap(tmp_path):
@@ -184,12 +222,10 @@ def test_documents_have_their_own_cap(tmp_path):
     async def run():
         async with client(app) as c:
             answer = await chat(c, "What is marker7?")
-            body = {"answer_id": answer["answer_id"], "format": "csv"}
-            replies = [await c.post("/api/documents", json=body) for _ in range(2)]
-            follow_up = {"question": "Make that a PDF", "previous_answer_id": answer["answer_id"]}
-            return [*replies, await c.post("/api/ask", json=follow_up)]
+            body = {"question": "Make that a PDF", "previous_answer_id": answer["answer_id"]}
+            return [await c.post("/api/ask", json=body) for _ in range(2)]
 
-    assert [r.status_code for r in asyncio.run(run())] == [200, 429, 429]
+    assert [r.status_code for r in asyncio.run(run())] == [200, 429]
 
 
 def test_documents_continue_on_the_small_model_when_the_strong_one_runs_out(tmp_path):
