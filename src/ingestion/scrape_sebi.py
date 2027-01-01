@@ -2,7 +2,7 @@
 
 Output:
   data/raw/sebi/pdfs/          — downloaded PDFs
-  data/raw/sebi/pdf_manifest.jsonl — {filename, source_url, source_category} per PDF
+  data/raw/sebi/pdf_manifest.jsonl — {filename, source_url, source_category, title} per PDF
 
 Run parse_sebi_pdfs.py next to extract text.
 """
@@ -37,29 +37,40 @@ WANTED: list[tuple[str, str]] = [
     ("portfolio manager", "regulations"),
     ("settlement", "regulations"),
 ]
+EXCLUDED = (
+    "fund intermediar",
+    "fund distributor",
+    "exchange member",
+    "settlement applicant",
+    "applicants for settlement",
+    "settlement proceedings",
+)
 
 
 def _match_category(link_text: str) -> str | None:
     lower = link_text.lower()
+    if any(keyword in lower for keyword in EXCLUDED):
+        return None
     for keyword, category in WANTED:
         if keyword in lower:
             return category
     return None
 
 
-def discover_pdfs() -> list[tuple[str, str, str]]:
-    """Return (pdf_url, filename, category) for each relevant PDF on the directory page."""
+def discover_pdfs() -> list[tuple[str, str, str, str]]:
+    """Return URL, filename, category and link title for each investor FAQ."""
     resp = requests.get(FAQ_DIRECTORY_URL, timeout=15)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
 
     seen: set[str] = set()
-    results: list[tuple[str, str, str]] = []
+    results: list[tuple[str, str, str, str]] = []
     for a in soup.find_all("a", href=True):
         href: str = a["href"]
         if not href.lower().endswith(".pdf"):
             continue
-        category = _match_category(a.get_text(strip=True))
+        title = a.get_text(" ", strip=True)
+        category = _match_category(title)
         if category is None:
             continue
         full_url = urljoin(BASE_URL, href)
@@ -67,7 +78,7 @@ def discover_pdfs() -> list[tuple[str, str, str]]:
             continue
         seen.add(full_url)
         filename = href.rstrip("/").split("/")[-1]
-        results.append((full_url, filename, category))
+        results.append((full_url, filename, category, title))
 
     return results
 
@@ -93,12 +104,14 @@ def run() -> None:
     print(f"Found {len(pdfs)} relevant PDFs on SEBI FAQ directory")
 
     manifest_records: list[dict] = []
-    for i, (url, filename, category) in enumerate(pdfs):
+    for i, (url, filename, category, title) in enumerate(pdfs):
         print(f"[{i+1}/{len(pdfs)}] {filename}  ({category})")
         dest = PDF_DIR / filename
         ok = download_pdf(url, dest)
         if ok:
-            manifest_records.append({"filename": filename, "source_url": url, "source_category": category})
+            manifest_records.append({
+                "filename": filename, "source_url": url, "source_category": category, "title": title,
+            })
         if i < len(pdfs) - 1:
             time.sleep(REQUEST_DELAY)
 

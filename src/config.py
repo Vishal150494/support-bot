@@ -1,0 +1,5 @@
+from pathlib import Path
+
+DB_DIR = Path(__file__).resolve().parents[1] / "data" / "vectordb"
+COLLECTION_NAME = "support-bot"
+MODEL_ID = "Qwen/Qwen3-Embedding-0.6B"
