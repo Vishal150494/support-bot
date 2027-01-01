@@ -67,7 +67,6 @@ body { margin: 0; }
 .message.error { color: #8d2525; background: #fff0f0; }
 .sources { margin: 0 0 0.7rem; padding-left: 1.15rem; font-size: 0.84rem; }
 a { color: #234bb2; text-underline-offset: 0.16em; }
-.actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.65rem; }
 
 .composer { padding: 1rem; }
 .composer label { display: block; margin-bottom: 0.4rem; font-weight: 650; }

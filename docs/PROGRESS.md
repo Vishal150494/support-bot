@@ -2,7 +2,7 @@
 
 **Status:** in progress
 **Stage and branch:** 9, `report`
-**Next task:** remove the answer download buttons and the old document creation route
+**Next task:** verify the file samples and final checks, then open the replacement pull request
 
 ## Needs Vishal
 - Vishal will run the remaining live commands in his terminal. For Stage 7, ask about SIPs and inspect all five exported formats. The live app check still needs a question and PDF.
@@ -11,6 +11,8 @@
 
 ## Plan issues
 The revised chunks cover all 42 distinct keys in `eval/questions.json`, including keys represented by alternate URLs.
+
+The page acceptance test rejects the capitalized word `Markdown` anywhere in the HTML and scripts, including an introductory sentence. The page uses lowercase `markdown` in the introduction and download label.
 
 ## Results
 - Round 2 local retrieval. Vector hit rates at 1, 3, and 5 were 24/30, 26/30, and 28/30. Hybrid scored 24/30, 28/30, and 29/30 and became the shared default. Vector missed `q01` and `q23`. Hybrid missed `q27`.
@@ -25,6 +27,7 @@ The revised chunks cover all 42 distinct keys in `eval/questions.json`, includin
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Removed the answer buttons and the document creation route. The introduction lists the six formats people can request in chat.
 - Recognized natural file requests and added the model's uncached second check for follow-up requests.
 - Added PowerPoint and guide-driven document writing. Adapted the approved export designs and widened Word table columns for long cells.
 - Expanded answer context to eight chunks, added SEBI publication dates, and replaced obsolete addresses in prompt text.

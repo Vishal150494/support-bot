@@ -7,7 +7,6 @@ import secrets
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import Literal
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
@@ -47,11 +46,6 @@ class AskRequest(BaseModel):
         if not question.strip():
             raise ValueError("empty question")
         return question.strip()
-
-
-class DocumentRequest(BaseModel):
-    answer_id: str
-    format: Literal["pdf", "docx", "xlsx", "csv", "md"]
 
 
 def _address(request: Request, trusted: set) -> str:
@@ -180,12 +174,6 @@ def create_app(*, llm, search, settings: Settings) -> FastAPI:
         payload = asdict(answer)
         payload.pop("file_request")
         return {"kind": "answer", "answer_id": identifier, **payload}
-
-    @app.post("/api/documents")
-    def documents(body: DocumentRequest, request: Request):
-        visitor = request.state.visitor
-        previous = owned(body.answer_id, "answer", visitor)
-        return make_document(f"Create a {body.format} file from this answer.", body.format, visitor, previous)
 
     @app.get("/api/documents/{document_id}")
     def download(document_id: str, request: Request):

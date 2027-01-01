@@ -7,7 +7,7 @@ const status = document.querySelector("#status");
 let latestAnswerId = null;
 let busy = false;
 
-const formats = {pdf: "PDF", docx: "Word", xlsx: "Excel", csv: "CSV", md: "Markdown"};
+const formats = {pdf: "PDF", docx: "Word", pptx: "PowerPoint", xlsx: "Excel", csv: "CSV", md: "markdown"};
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -53,19 +53,6 @@ function showAnswer(answer) {
       }
     }
     if (links.childElementCount) node.append(links);
-  }
-  if (answer.status === "answered") {
-    const actions = element("div", undefined, "actions");
-    for (const [format, label] of Object.entries(formats)) {
-      const button = element("button", label);
-      button.type = "button";
-      button.setAttribute("aria-label", "Export answer as " + label);
-      button.addEventListener("click", () => send("/api/documents", {
-        answer_id: answer.answer_id, format
-      }, "Creating " + label + "…"));
-      actions.append(button);
-    }
-    node.append(actions);
   }
 }
 
