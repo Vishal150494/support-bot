@@ -44,6 +44,7 @@ def _result(chunk_id: str, text: str, meta: dict, score: float) -> dict:
         "source_url": meta["source_url"],
         "title": meta["title"],
         "score": score,
+        **({"alternate_urls": meta["alternate_urls"]} if meta.get("alternate_urls") else {}),
     }
 
 
@@ -55,7 +56,7 @@ def search_text(
     """Embed query with encode_query() and return top-n chunks.
 
     Each result dict: {text, chunk_id, source_domain, source_category,
-                       source_url, title, score}
+                       source_url, title, score, alternate_urls (when present)}
     score is cosine similarity (1.0 = identical, 0.0 = orthogonal).
 
     'where' is an optional ChromaDB metadata filter, e.g.:

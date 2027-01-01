@@ -2,7 +2,21 @@ import json
 from contextlib import nullcontext
 from types import SimpleNamespace
 
-from src.ingestion import parse_sebi_pdfs, scrape_sebi
+import pytest
+
+from src.ingestion import clean, parse_sebi_pdfs, scrape_sebi
+
+
+@pytest.mark.parametrize("title", [
+    "FAQs for members of Commodity Derivatives Exchanges",
+    "FAQs on Settlement Regulations, 2026",
+    "FAQs on Settlement Scheme, 2020",
+    "User Manual for Settlement Helpdesk Facility",
+])
+def test_sebi_excludes_reviewer_titles_for_discovery_and_saved_records(title):
+    assert scrape_sebi._match_category(title) is None
+    record = {"source_domain": "sebi", "title": title, "text": "A test document containing more than fifty characters for cleaning."}
+    assert clean.clean_record(record) is None
 
 
 def test_extract_keeps_only_outside_text_and_table_rows(monkeypatch):

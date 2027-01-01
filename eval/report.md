@@ -19,15 +19,29 @@ Retrieval hit rate measures whether an expected source appears in the result set
 
 ## Final corpus
 
-Counts verified on 2027-01-01 after live fetching and offline cleaning and chunking.
+Counts verified on 2027-01-01 after the reviewer-requested offline rebuild. Each retained chunk is attributed to its first source.
 
 | Source | Documents | Chunks |
 | --- | ---: | ---: |
-| Zerodha | 1,466 | 2,820 |
-| AMFI | 23 | 159 |
-| SEBI | 18 | 802 |
-| Total | 1,507 | 3,781 |
+| Zerodha | 1,459 | 2,354 |
+| AMFI | 23 | 153 |
+| SEBI | 14 | 650 |
+| Total | 1,496 | 3,157 |
 
-Seven retained Zerodha documents have unknown fetch timestamps. The final chunks SHA-256 is `f74c9a00eeda4464c75ff1932a27fab2a1960126aade4e29b7c3d2c2f0357c90`.
+The rebuild excluded seven undated Zerodha records and four SEBI documents intended for other audiences. It collapsed 246 identical copies, retaining alternate URLs on 207 chunks. All 42 eval source keys are represented. The output has zero identical copies, zero question-only chunks, and nine chunks under 100 characters. Eight have no neighbour in their document. The remaining piece has 39 characters and its neighbour has 1,998, so the combination exceeds the 2,000-character content budget.
+
+The revised chunks SHA-256 is `e43bd1cdffa297f608a9d61036fef7623f2cd339d38ff3d41b947f02067719e7`. The notebook embeds the title, a newline, and the chunk text. Chroma stores the chunk text alone as the document.
+
+## Zerodha references
+
+Reviewed 20 examples from the saved articles. The comma case in the Kite Connect FAQ was a field in an error message. It keeps its line break without becoming a heading. The examples below show the excerpts before and after joining, with ↵ representing the original line break.
+
+| Article | Before | After |
+| --- | --- | --- |
+| `buyback` | See ↵ How to apply for Buyback through the open market? | See How to apply for Buyback through the open market? |
+| `impact-of-bonus-issue-on-equity-futures-options` | see ↵ How to clear the Kite app data? | see How to clear the Kite app data? |
+| `how-do-i-withdraw-money-from-my-trading-account` | visit ↵ How much time does it take to process a withdrawal request? | visit How much time does it take to process a withdrawal request? |
+| `how-to-transfer-shares-from-my-zerodha-demat-account-to-another-demat-account` | see, ↵ How to transfer shares from the Zerodha account using CDSL Easiest? | see, How to transfer shares from the Zerodha account using CDSL Easiest? |
+| `kite-app-order-window` | and ↵ What does Day, Immediate and Minutes Validity mean? | and What does Day, Immediate and Minutes Validity mean? |
 
 The official consolidated SEBI regulations cover Base Expense Ratio. AMFI's expense-ratio page still describes the previous regulatory framework. [SEBI consolidated regulations](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) · [AMFI expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio)

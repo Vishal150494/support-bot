@@ -7,6 +7,7 @@ import pytest
 
 from src import config
 from src.embed import vector_store
+from src.retrieval import hybrid, retriever
 
 
 def test_verified_load_rejects_mismatched_chunks_and_replaces_old_index(tmp_path, monkeypatch):
@@ -22,6 +23,7 @@ def test_verified_load_rejects_mismatched_chunks_and_replaces_old_index(tmp_path
         "chunk_id": "new", "text": "Fresh record", "source_url": "https://example.test",
         "source_domain": "sebi", "source_category": "test", "title": "Example",
         "fetched_at": "2026-06-01T00:00:00+00:00",
+        "alternate_urls": ["https://example.test/copy", "https://example.test/other"],
     }
     chunks.write_text(json.dumps(chunk) + "\n", encoding="utf-8")
     np.save(embeddings, np.ones((1, 1024), dtype=np.float32))
@@ -33,8 +35,22 @@ def test_verified_load_rejects_mismatched_chunks_and_replaces_old_index(tmp_path
         vector_store.build(verify=True)
     assert client.get_collection(config.COLLECTION_NAME).get()["ids"] == ["old"]
 
-    metadata_path.write_text(json.dumps({**metadata, "chunks_sha256": digest}), encoding="utf-8")
+    metadata["chunks_sha256"] = digest
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+    with pytest.raises(ValueError, match="do not match"):
+        vector_store.build(verify=True)
+    metadata_path.write_text(json.dumps({**metadata, "input_format": "title_newline_text"}), encoding="utf-8")
     vector_store.build(verify=True)
     result = client.get_collection(config.COLLECTION_NAME).get()
     assert result["ids"] == ["new"]
     assert result["metadatas"][0]["fetched_at"] == chunk["fetched_at"]
+    assert result["metadatas"][0]["alternate_urls"] == chunk["alternate_urls"]
+    assert result["documents"] == [chunk["text"]]
+
+    class FakeModel:
+        def encode_query(self, queries, **kwargs):
+            return np.ones((len(queries), 1024), dtype=np.float32)
+
+    monkeypatch.setattr(retriever, "_get_model", FakeModel)
+    for search in (retriever.search_text, hybrid.search):
+        assert search("Fresh", n_results=1)[0]["alternate_urls"] == chunk["alternate_urls"]

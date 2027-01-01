@@ -15,6 +15,17 @@ def source_key(url: str) -> str:
     return segment[:-4] if segment.lower().endswith(".pdf") else segment
 
 
+def _source_keys(chunk: dict) -> set[str]:
+    return {source_key(url) for url in (chunk["source_url"], *chunk.get("alternate_urls", []))}
+
+
+def missing_source_keys(questions, chunks) -> set[str]:
+    expected = {key for question in questions for key in question["sources"]}
+    for chunk in chunks:
+        expected.difference_update(_source_keys(chunk))
+    return expected
+
+
 def _ranks(questions, search, k: int) -> list[tuple[dict, int | None]]:
     ranks = []
     for question in questions:
@@ -23,7 +34,7 @@ def _ranks(questions, search, k: int) -> list[tuple[dict, int | None]]:
         sources = set(question["sources"])
         hits = search(question["question"], n_results=k)[:k] if k > 0 else []
         rank = next(
-            (i for i, hit in enumerate(hits, 1) if source_key(hit["source_url"]) in sources),
+            (i for i, hit in enumerate(hits, 1) if sources & _source_keys(hit)),
             None,
         )
         ranks.append((question, rank))
@@ -52,9 +63,21 @@ def main() -> None:
     from src.retrieval.retriever import search_text
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compare", action="store_true", help="also evaluate hybrid retrieval")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--compare", action="store_true", help="also evaluate hybrid retrieval")
+    mode.add_argument("--check-sources", action="store_true", help="check saved chunks without loading the index")
     args = parser.parse_args()
     questions = json.loads(Path(__file__).with_name("questions.json").read_text(encoding="utf-8"))
+    if args.check_sources:
+        from src.ingestion.chunk import OUTPUT_FILE
+
+        with OUTPUT_FILE.open(encoding="utf-8") as chunks:
+            missing = missing_source_keys(questions, map(json.loads, chunks))
+        total = len({key for question in questions for key in question["sources"]})
+        print(f"Covered source keys: {total - len(missing)}/{total}")
+        for key in sorted(missing):
+            print(f"Missing source: {key}")
+        return
     print("Vector retrieval")
     vector = _report(_ranks(questions, search_text, 5))
     if args.compare:

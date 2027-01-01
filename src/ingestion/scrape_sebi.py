@@ -7,6 +7,7 @@ Output:
 Run parse_sebi_pdfs.py next to extract text.
 """
 
+import re
 import time
 from pathlib import Path
 from urllib.parse import urljoin
@@ -45,12 +46,21 @@ EXCLUDED = (
     "settlement applicant",
     "applicants for settlement",
     "settlement proceedings",
+    "members of commodity derivatives exchanges",
+    "settlement regulations 2026",
+    "settlement scheme 2020",
+    "settlement helpdesk facility",
 )
+
+
+def excluded_title(title: str) -> bool:
+    normalized = re.sub(r"[^a-z0-9]+", " ", title.casefold())
+    return any(keyword in normalized for keyword in EXCLUDED)
 
 
 def _match_category(link_text: str) -> str | None:
     lower = link_text.lower()
-    if any(keyword in lower for keyword in EXCLUDED):
+    if excluded_title(link_text):
         return None
     for keyword, category in WANTED:
         if keyword in lower:

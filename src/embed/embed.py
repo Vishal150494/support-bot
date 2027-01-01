@@ -10,6 +10,7 @@ Input:  data/processed/chunks.jsonl  (produced by chunk.py)
 Output: data/processed/embeddings.npy  — float32 [n_chunks, dim], L2-normalised
         chunks.jsonl acts as the parallel metadata index (same row order)
 """
+import hashlib
 import json
 import numpy as np
 from pathlib import Path
@@ -28,7 +29,9 @@ def run() -> None:
     if not CHUNKS_FILE.exists():
         raise FileNotFoundError(f"Run chunk.py first: {CHUNKS_FILE}")
     
-    texts = [json.loads(line)["text"] for line in CHUNKS_FILE.open(encoding="utf-8")]
+    chunk_bytes = CHUNKS_FILE.read_bytes()
+    chunks = [json.loads(line) for line in chunk_bytes.decode("utf-8").splitlines()]
+    texts = [f"{chunk['title']}\n{chunk['text']}" for chunk in chunks]
     print(f"Embedding {len(texts)} chunks with {config.MODEL_ID}")
 
     # Warn if any chunk will be truncated
@@ -49,6 +52,13 @@ def run() -> None:
     )
 
     np.save(EMBED_FILE, embeddings.astype("float32"))
+    metadata = {
+        "chunks_sha256": hashlib.sha256(chunk_bytes).hexdigest(),
+        "model_id": config.MODEL_ID,
+        "row_count": len(embeddings),
+        "input_format": config.EMBEDDING_INPUT_FORMAT,
+    }
+    EMBED_FILE.with_suffix(".meta.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     print(f"Done. Shape: {embeddings.shape} -> {EMBED_FILE} ")
 
 

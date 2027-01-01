@@ -62,6 +62,7 @@ def build(*, verify: bool = False) -> None:
         "chunks_sha256": hashlib.sha256(chunk_bytes).hexdigest(),
         "model_id": config.MODEL_ID,
         "row_count": len(records),
+        "input_format": config.EMBEDDING_INPUT_FORMAT,
     }
     metadata = json.loads(EMBED_FILE.with_suffix(".meta.json").read_text(encoding="utf-8"))
     if metadata != expected:
@@ -111,6 +112,7 @@ def _upsert(col: chromadb.Collection, records: list[dict], embeddings: np.ndarra
                     "source_url":      r["source_url"],
                     "title":           r["title"],
                     **({"fetched_at": r["fetched_at"]} if r.get("fetched_at") else {}),
+                    **({"alternate_urls": r["alternate_urls"]} if r.get("alternate_urls") else {}),
                 }
                 for r in batch_recs
             ],

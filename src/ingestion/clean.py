@@ -13,6 +13,8 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
+from src.ingestion.scrape_sebi import excluded_title
+
 RAW_DIR = Path(__file__).parents[2] / "data" / "raw"
 OUTPUT_DIR = Path(__file__).parents[2] / "data" / "processed"
 
@@ -23,6 +25,12 @@ RAW_FILES: list[Path] = [
 ]
 
 MIN_TEXT_LENGTH = 50  # drop near-empty articles
+_PAGE_NUMBER = re.compile(r"(?im)^[ \t]*(?:\d+[ \t]*\|[ \t]*page|page[ \t]*\|[ \t]*\d+)[ \t]*(?:\n|$)")
+_SUPPORT_FOOTER = re.compile(
+    r"(?im)^[ \t]*need help\?\s*"
+    r"(?:call\b[^\n]*?(?:\n[ \t]*)?\bor\s+create\s+a\s+ticket|chat with us on whatsapp)"
+    r"\.?[ \t]*(?:\n|$)"
+)
 
 
 def _strip_html(text: str) -> str:
@@ -37,7 +45,13 @@ def _normalize(text: str) -> str:
 
 
 def clean_record(record: dict) -> dict | None:
-    text = _normalize(_strip_html(record.get("text", "")))
+    domain = record.get("source_domain")
+    if domain == "zerodha" and not record.get("fetched_at"):
+        return None
+    if domain == "sebi" and excluded_title(record.get("title", "")):
+        return None
+    text = _strip_html(record.get("text", ""))
+    text = _normalize(_SUPPORT_FOOTER.sub("", _PAGE_NUMBER.sub("", text)))
     if len(text) < MIN_TEXT_LENGTH:
         return None
     return {**record, "text": text}
@@ -48,7 +62,7 @@ def run() -> None:
     output_path = OUTPUT_DIR / "cleaned.jsonl"
 
     seen: set[tuple[str, str]] = set()
-    written = skipped_short = skipped_dupe = 0
+    written = skipped = skipped_dupe = 0
 
     with output_path.open("w", encoding="utf-8") as out:
         for raw_file in RAW_FILES:
@@ -61,7 +75,7 @@ def run() -> None:
                     record = json.loads(line)
                     cleaned = clean_record(record)
                     if cleaned is None:
-                        skipped_short += 1
+                        skipped += 1
                         continue
                     # Distinct source URLs remain available for citations.
                     key = (cleaned["source_url"], cleaned["text"])
@@ -73,7 +87,7 @@ def run() -> None:
                     written += 1
 
     print(
-        f"Done. {written} written, {skipped_short} too-short, {skipped_dupe} dupes -> {output_path}"
+        f"Done. {written} written, {skipped} filtered, {skipped_dupe} dupes -> {output_path}"
     )
 
 
