@@ -8,6 +8,12 @@ from pydantic import BaseModel, ValidationError
 from src.generation.llm import SMALL_MODEL, LLMError
 from src.generation.prompt import SYSTEM_PROMPT
 
+REFUSAL_MESSAGES = {
+    "investment_advice": "I can explain investing mechanics, but I can’t recommend what to buy, sell, or hold.",
+    "requires_current_data": "This question needs current data. Please check the broker or regulator’s latest information.",
+    "out_of_scope": "I can help with broker platform mechanics and Indian securities-market rules.",
+    "not_in_knowledge_base": "I couldn’t answer that from the available support sources.",
+}
 
 @dataclass
 class Citation:
@@ -63,8 +69,14 @@ def citations_for(ids: list[str], available: dict[str, Citation]) -> list[Citati
     return [available[chunk_id] for chunk_id in dict.fromkeys(ids) if chunk_id in available]
 
 
+def refusal_reason(answerable: bool, reason: str | None) -> str | None:
+    if answerable and reason in (None, "none"):
+        return None
+    return reason if reason in REFUSAL_MESSAGES else "not_in_knowledge_base"
+
+
 def _refuse(reason: str = "not_in_knowledge_base") -> Answer:
-    return Answer("refused", reason, "I couldn’t answer that from the available support sources.")
+    return Answer("refused", reason, REFUSAL_MESSAGES[reason])
 
 
 def answer_question(question, *, llm, search) -> Answer:
@@ -81,8 +93,9 @@ def answer_question(question, *, llm, search) -> Answer:
         reply = AnswerReply.model_validate(payload, strict=True)
     except ValidationError:
         raise LLMError("The model returned an invalid answer") from None
-    if not reply.answerable:
-        return _refuse(reply.refusal_reason or "not_in_knowledge_base")
+    reason = refusal_reason(reply.answerable, reply.refusal_reason)
+    if reason:
+        return _refuse(reason)
     available = citation_map(chunks)
     segments = []
     for claim in reply.answer_segments:
