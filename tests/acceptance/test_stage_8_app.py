@@ -21,13 +21,14 @@ def echo(call):
     return answered(f"Answer for {found[0] if found else 'you'}.")
 
 
-def build(tmp_path, replies=echo, **changes):
+def build(tmp_path, replies=echo, *, backup=None, **changes):
     from src.api.main import create_app
     from src.api.settings import Settings
 
     llm = FakeLLM(replies)
     settings = Settings(database_path=tmp_path / "app.sqlite3", **{**DEFAULTS, **changes})
-    return create_app(llm=llm, search=search_returning(CHUNKS), settings=settings), llm
+    extra = {"backup": backup} if backup else {}
+    return create_app(llm=llm, search=search_returning(CHUNKS), settings=settings, **extra), llm
 
 
 def client(app):
@@ -306,3 +307,133 @@ def test_page_offers_new_chat_stop_and_copy(tmp_path):
     for label in ("New chat", "Stop", "Copy"):
         assert label in page + code
     assert "AbortController" in code and "Shift+Enter" in page + code
+
+
+def failing(name, *models):
+    """A model that raises the named error for these models, or for all if none are given."""
+    def reply(call):
+        from src.generation import llm
+
+        if not models or call["model"] in models:
+            raise getattr(llm, name)("secret-detail")
+        return echo(call)
+    return reply
+
+
+@pytest.mark.parametrize("error", ["ModelUnavailable", "QuotaExceeded", "InvalidReply", "LLMError"])
+def test_backup_answers_when_gemini_fails(tmp_path, error):
+    backup = FakeLLM(echo)
+    app, llm = build(tmp_path, failing(error), backup=backup)
+    reply = asyncio.run(ask(app, "What is marker1?"))[0]
+    assert reply.status_code == 200 and reply.json()["segments"][0]["text"] == "Answer for marker1."
+    assert (len(llm.calls), len(backup.calls)) == (1, 1)
+
+
+def test_backup_answers_when_our_own_gemini_limit_is_reached(tmp_path):
+    backup = FakeLLM(echo)
+    app, llm = build(tmp_path, backup=backup, requests_per_day=1)
+    assert [r.status_code for r in asyncio.run(ask(app, "marker1?", "marker2?"))] == [200, 200]
+    assert (len(llm.calls), len(backup.calls)) == (1, 1)
+
+
+def test_backup_stays_unused_while_gemini_works(tmp_path):
+    backup = FakeLLM(echo)
+    app, _ = build(tmp_path, backup=backup)
+    asyncio.run(ask(app, "marker1?"))
+    assert backup.calls == []
+
+
+@pytest.mark.parametrize("pause, asked", [(60, 1), (0, 2)])
+def test_an_overloaded_model_is_left_alone_for_a_while(tmp_path, pause, asked):
+    backup = FakeLLM(echo)
+    app, llm = build(tmp_path, failing("ModelUnavailable"), backup=backup, pause_seconds=pause)
+    assert [r.status_code for r in asyncio.run(ask(app, "marker1?", "marker2?"))] == [200, 200]
+    assert (len(llm.calls), len(backup.calls)) == (asked, 2)
+
+
+def test_a_paused_model_is_still_the_last_resort(tmp_path):
+    down = {"gemini": True, "backup": False}
+
+    def gemini(call):
+        return failing("ModelUnavailable")(call) if down["gemini"] else echo(call)
+
+    def other(call):
+        return failing("ModelUnavailable")(call) if down["backup"] else echo(call)
+
+    app, _ = build(tmp_path, gemini, backup=FakeLLM(other), pause_seconds=60)
+    assert asyncio.run(ask(app, "marker1?"))[0].status_code == 200
+    down.update(gemini=False, backup=True)
+    assert asyncio.run(ask(app, "marker2?"))[0].status_code == 200
+
+
+def test_files_survive_a_google_outage(tmp_path):
+    def file_or_answer(call):
+        return written() if "Answer for marker7." in call["prompt"] else echo({**call, "model": SMALL})
+
+    backup = FakeLLM(file_or_answer)
+    app, llm = build(tmp_path, failing("ModelUnavailable"), backup=backup, pause_seconds=60)
+
+    async def run():
+        async with client(app) as c:
+            answer = await chat(c, "What is marker7?")
+            return [await chat(c, "Create a CSV", answer["answer_id"]), await chat(c, "Make that a PDF", answer["answer_id"])]
+
+    assert [made["status"] for made in asyncio.run(run())] == ["written", "written"]
+    assert [c["model"] for c in llm.calls] == [SMALL, STRONG]
+    assert len(backup.calls) == 3
+
+
+@pytest.mark.parametrize("error, counted", [("ModelUnavailable", False), ("QuotaExceeded", False), ("LLMError", True)])
+def test_a_visitor_does_not_pay_for_an_outage(tmp_path, error, counted):
+    broken = [True]
+
+    def model(call):
+        return failing(error)(call) if broken[0] else echo(call)
+
+    limits = {"questions_per_visitor_per_day": 1, "questions_per_address_per_day": 1}
+    app, _ = build(tmp_path, model, pause_seconds=0, **limits)
+
+    async def run():
+        async with client(app) as c:
+            first = await c.post("/api/ask", json={"question": "marker1?"})
+            broken[0] = False
+            return first, await c.post("/api/ask", json={"question": "marker1?"})
+
+    first, second = asyncio.run(run())
+    assert first.status_code == (502 if counted else 503) and "secret-detail" not in first.text
+    assert second.status_code == (429 if counted else 200)
+
+
+def test_a_failed_file_is_given_back(tmp_path):
+    broken = [True]
+
+    def model(call):
+        if "Answer for marker7." in call["prompt"]:
+            return failing("ModelUnavailable")(call) if broken[0] else written()
+        return echo(call)
+
+    app, _ = build(tmp_path, model, documents_per_visitor_per_day=1, pause_seconds=0)
+
+    async def run():
+        async with client(app) as c:
+            answer = await chat(c, "What is marker7?")
+            body = {"question": "Create a CSV", "previous_answer_id": answer["answer_id"]}
+            failed = await c.post("/api/ask", json=body)
+            broken[0] = False
+            return [failed, await c.post("/api/ask", json=body), await c.post("/api/ask", json=body)]
+
+    replies = asyncio.run(run())
+    assert [r.status_code for r in replies] == [503, 200, 429]
+    assert "few minutes" in replies[0].json()["message"]
+    assert "files" in replies[2].json()["message"] and "5:30 AM IST" in replies[2].json()["message"]
+
+
+def test_question_limit_says_when_it_resets(tmp_path):
+    app, _ = build(tmp_path, questions_per_visitor_per_day=1)
+    message = asyncio.run(ask(app, "marker1?", "marker2?"))[1].json()["message"]
+    assert "questions" in message and "5:30 AM IST" in message
+
+
+def test_page_says_who_processes_the_questions(tmp_path):
+    page, _ = page_source(tmp_path)
+    assert "Google" in page and "Cloudflare" in page

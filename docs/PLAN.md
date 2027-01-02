@@ -36,7 +36,10 @@ as they become possible, on the newest stage branch. Stage 9 can't finish until 
 - Embeddings: `Qwen/Qwen3-Embedding-0.6B`. Vector store: ChromaDB.
 - Questions use `gemini-3.5-flash-lite`. Documents use `gemini-3.8-flash` while its daily quota lasts, then Flash-Lite.
   Both go through `google-genai`.
-- Free tier only. One model request per question, with the guardrail inside that request.
+- **Backup:** Cloudflare Workers AI with `@cf/openai/gpt-oss-120b`. A different company runs it, so an outage at Google
+  doesn't stop the app. On 2 January 2027 it scored 29/30 answers and 10/10 refusals on our evaluation, like Gemini.
+- Free tier only. One model request per question, with the guardrail inside that request. Another service is asked only
+  when the first one fails.
 - Several users at once, no accounts, no personal data stored.
 - Git holds code only. Its history isn't rewritten.
 
@@ -124,6 +127,21 @@ rejecting mismatched embeddings.
    `search(query, n_results=...)`.
    - `Answer`: `status` ("answered" or "refused"), `refusal_reason`, `message`, `segments`
    - segment: `text`, `citations`; citation: `chunk_id`, `title`, `url`, `source_domain`
+   - `ModelUnavailable(LLMError)`: a timeout, a connection problem, or a temporary error (408, 500, 502, 503, 504).
+   - With a backup configured, `GeminiLLM` makes one attempt per question instead of three, because asking the backup is
+     better than asking an overloaded service again.
+   - `src/generation/cloudflare.py`: `CloudflareLLM`, with the same `generate_json`. It ignores `model`.
+     - It reads `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` from the environment or `.env`, and raises `LLMError`
+       if one is missing or the account id isn't 32 hexadecimal characters. Add both empty names to `.env.example`.
+     - It uses `requests` to post to `https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1/chat/completions` with the
+       token in the `Authorization` header. Never follow a redirect.
+     - Send `reasoning_effort: "low"`, `max_tokens: 6000` (Cloudflare's default of 256 cuts replies off), and
+       `response_format` of type `json_schema` with `strict: true`. Strict replies need every object to list all its
+       properties as required, set `additionalProperties` to false, and have no defaults.
+     - One attempt: 30 seconds for a question, 60 for a document. Error code 3036 in the JSON body means that the daily
+       allowance is used up: `QuotaExceeded`. Any other 429 is `ModelUnavailable`, and so are the temporary errors above.
+       Everything else is `LLMError`. A cut-off or invalid reply is `InvalidReply`. Log the status and the numeric error
+       codes only, never the body, the address or the token.
 3. The model replies with `answerable`, `refusal_reason` and `answer_segments` (each `text` and `chunk_ids`). Validate
    it; anything malformed raises `LLMError`.
 4. Titles and URLs come only from the retrieved chunks. Drop unknown chunk ids, then claims with no source left. If
@@ -134,6 +152,10 @@ rejecting mismatched embeddings.
    text before the model sees it. Remove anything in its title or text that could open or
    close such a block.
 6. Start from the existing system prompt in `src/generation/prompt.py`.
+   **Clean what the model writes** before anyone sees it, in answers and in files (titles, headings, labels, paragraphs
+   and table cells). Remove text in `【】`, ids of the retrieved chunks with any brackets around them, and `**`. At the
+   start of a paragraph, also remove a bullet sign, and in a step its number ("2.", "2)" or an emoji number). Text such as
+   "0.15% of the premium" or "3:25 PM" must stay as it is.
 7. `scripts/demo.py`: a command-line chat that survives errors.
 
 **Check:** acceptance tests. Live, once possible: ask 10 of the answerable eval questions and record the results.
@@ -144,7 +166,7 @@ rejecting mismatched embeddings.
 2. The same single request decides the reason. Our code supplies a fixed, polite message for each.
 3. A reply that gives a refusal reason together with an answer is a refusal. An unknown reason never shows an answer.
 4. `eval/run_answers.py`: runs all 40 questions, saves each result so it can resume, and reports how many refusals and
-   answers were correct.
+   answers were correct. With `--backup` it uses only `CloudflareLLM` and saves to `data/eval/answers-backup.json`.
 
 **Check:** acceptance tests. Live, once possible: all 10 refusal questions are refused. Record any wrong reason and any
 answerable question that was refused.
@@ -174,15 +196,20 @@ document. It may add closely related facts from the same sources, but it doesn't
      Both are optional in the model's reply. When missing, they are "text" and "".
    - table: `columns`, `rows`; row: `cells`, `citations`
    - If the previous answer was a refusal, refuse with the same reason and don't call the model.
+   - If there is an answer, its topic is already accepted. Tell the model that the request only says how to present it, so
+     "Put this in a Word document" is never off-topic. If it still refuses with `out_of_scope`, ask the small model once
+     more and accept that result. Other refusals stand, for example when the request asks for advice.
 3. One model request per document. Search with the previous question, and send the chunks, the previous answer and the
    request, under the same data-block rules as stage 5. Tell the model to:
    - write a descriptive title that isn't the user's question, and short headings;
    - put plain numbers in table cells and the unit in the column name, such as "Rate (%)";
+   - put each step, bullet or example in its own paragraph, with no line breaks, numbers or chunk ids in the text;
    - follow the format's guide, which decides when to use steps, bullets, figures and tables.
      `src/documents/guides/<format>.md` has one guide per format, written by Claude and approved by Vishal. Add only the
      "Content" part of the requested guide to the system prompt. The "Design" part is for the code in step 6, because
      the model never draws the file.
-4. Use `gemini-3.8-flash`. If it raises `QuotaExceeded`, try once with `gemini-3.5-flash-lite`.
+4. Use `gemini-3.8-flash`. If it raises `LLMError`, try once with `gemini-3.5-flash-lite`. The app then adds the backup
+   (stage 8, step 4).
 5. The model replies with `answerable`, `refusal_reason`, `title` and `sections`: `heading`, `paragraphs` (`text`,
    `kind`, `label`, `chunk_ids`) and `table` (`columns`, and `rows` of `cells` and `chunk_ids`) or null. Apply stage
    5's citation rules to every paragraph and row. Drop rows with the wrong number of cells, then empty tables and
@@ -204,6 +231,8 @@ document. It may add closely related facts from the same sources, but it doesn't
      item instead.
    - CSV and Excel: when the previous answer says what a rate is a percentage of ("0.15% of the premium"), the file
      must keep that word. If it is missing, ask the small model once more, then raise `LLMError`.
+   - Labels are words for the reader. Turn `_` into spaces and start with a capital letter. Drop a label such as "step1".
+     If the text starts by repeating its label ("Futures: Futures – 0.05%"), remove the repetition and its separator.
    - CSV and Excel text must not run as a formula. Put an apostrophe in front, except for plain numbers.
    - Markdown: escape HTML from the model.
 
@@ -216,10 +245,11 @@ cut-off, overlapping or crowded text.
    `strong_requests_per_day`, `questions_per_visitor_per_day`, `questions_per_address_per_day`,
    `documents_per_visitor_per_day` and `max_wait_seconds`. Defaults: 10, 450, 18, 15, 100, 5 and 60. These stay below
    the free limits third parties report; note under "Needs Vishal" that he should compare them with his limits in
-   Google AI Studio.
+   Google AI Studio. Also `pause_seconds`, default 120 (step 4).
 2. `strong_requests_per_day` limits `gemini-3.8-flash`, whose free quota is much smaller (about 20 a day). When it is
    used up, the limiter raises `QuotaExceeded` for that model only, so documents continue on Flash-Lite.
-3. `src/api/main.py`: `create_app(*, llm, search, settings) -> FastAPI`
+3. `src/api/main.py`: `create_app(*, llm, search, settings, backup=None) -> FastAPI`. The real app passes a
+   `CloudflareLLM` as `backup` when its two settings are in `.env`, and works as before without them.
    - `POST /api/ask` with `question` and optional `previous_answer_id`. Normally returns the `Answer` fields plus
      `kind: "answer"` and a new random `answer_id`. If `requested_format` finds a format, it makes a document instead and
      returns `kind: "document"`, `status`, `message`, `refusal_reason`, `title`, `format` and `document_id` (null if
@@ -233,22 +263,36 @@ cut-off, overlapping or crowded text.
    - Answer and document ids work only for the visitor who created them; anyone else gets a 404. Delete both after 24
      hours. Never accept the previous answer's text from the browser.
    - `GET /`: the chat page
-4. All model requests share one limiter. Requests wait their turn up to `max_wait_seconds`, then get a 503. Daily
-   counts live in SQLite, so a restart doesn't reset them.
+4. All Gemini requests share one limiter. Requests wait their turn up to `max_wait_seconds`, then get a 503. Daily
+   counts live in SQLite, so a restart doesn't reset them. The limiter doesn't count backup requests: Cloudflare stops by
+   itself when the free allowance is used up.
+   **When Gemini fails:**
+   - If Flash-Lite raises any `LLMError`, or the limiter refuses, send the same request to the backup once.
+   - After `ModelUnavailable` or `QuotaExceeded`, pause that model for `pause_seconds`, so that nobody else waits for it.
+     While `gemini-3.8-flash` is paused, documents start with Flash-Lite. Between Flash-Lite and the backup, a paused
+     one is tried last, never skipped.
+   - If everything fails and at least one service was unavailable, raise `ModelUnavailable`. Otherwise raise the last
+     error.
 5. Errors are JSON with a friendly `message`: 422 bad input (empty or over 500 characters), 429 personal cap reached,
    502 model failure, 503 busy or daily limit reached. Never include provider details.
+   - `ModelUnavailable` is a 503: "The AI service is busy. Please try again in a few minutes."
+   - The 429 names what ran out and when it resets: "You’ve reached today’s limit for files. It resets at 5:30 AM IST."
+     or the same with "questions". Counters change at midnight UTC, which is 5:30 AM in India.
+   - **Give the request back:** when a question or file fails because of `ModelUnavailable`, `QuotaExceeded` or a busy
+     limiter, undo its visitor and address count. Other failures, refusals and stopped requests still count.
 6. Visitors are counted by a random cookie (`HttpOnly`, `SameSite`) and by address. Store the address only as a keyed
    hash, and delete counters after two days. Trust a forwarded address only from a configured proxy.
 7. Save answers by normalised question (case and spacing). Reuse them until the index changes. Don't save errors.
 8. The page is a chat. **Answers have no download buttons:** a file is made only when the user asks for one. One line in
-   the introduction says that they can. The page sends the latest `answer_id` with the next message, and a note asks
-   not to enter personal details. Plain HTML, CSS and JavaScript in separate files. Insert all text with `textContent`,
-   and allow only `http` and `https` links. Send `Content-Security-Policy: default-src 'self'` and
-   `X-Content-Type-Options: nosniff`.
+   the introduction says that they can. The page sends the latest `answer_id` with the next message. A note asks not to
+   enter personal details and says that Google or Cloudflare processes the questions. Plain HTML, CSS and JavaScript in
+   separate files. Insert all text with `textContent`, and allow only `http` and `https` links. Send
+   `Content-Security-Policy: default-src 'self'` and `X-Content-Type-Options: nosniff`.
    - **Sources:** no numbers in the text. Each answer ends with a thin divider, the word "Sources", and one small
      linked label per source (publisher and title), each source once.
    - **Typing:** Enter sends and Shift+Enter adds a line. Enter does nothing while an input method is composing, and
-     adds a line on touch screens. A hint says so. The question box stays at the bottom of the window.
+     adds a line on devices used mainly by touch. A hint says so, and is hidden on those devices. The question box stays
+     at the bottom of the window.
    - **Focus:** the box shows focus with a darker border, not a thick outline. Buttons and links keep a visible
      keyboard focus. The cursor stays in the box after sending.
    - **Waiting:** a new message scrolls into view at once, with "Working on it. Files can take up to two minutes."
