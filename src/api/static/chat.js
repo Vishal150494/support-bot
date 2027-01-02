@@ -7,9 +7,12 @@ const intro = document.querySelector("#intro");
 const sendButton = form.querySelector("button");
 let latestAnswerId = null;
 let pending = null;
+let history = [];
 
 const formats = {pdf: "PDF", docx: "Word", pptx: "PowerPoint", xlsx: "Excel", csv: "CSV", md: "markdown"};
 const publishers = new Map([["zerodha", "Zerodha"], ["amfi", "AMFI"], ["sebi", "SEBI"]]);
+const storageKey = "support-bot-chat";
+const historyLimit = 50;
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -41,7 +44,6 @@ function source(citation) {
 }
 
 function showAnswer(answer) {
-  latestAnswerId = answer.answer_id;
   const node = message("assistant");
   if (answer.message) node.append(element("p", answer.message));
   const sources = new Map();
@@ -114,6 +116,70 @@ function showDocument(documentResult) {
   }
 }
 
+function validId(value) {
+  return typeof value === "string" && /^[a-f0-9]{48}$/.test(value);
+}
+
+function validEntry(entry) {
+  if (!entry || typeof entry !== "object") return false;
+  if (["user", "error", "stopped"].includes(entry.kind)) return typeof entry.text === "string";
+  if (typeof entry.message !== "string") return false;
+  if (entry.kind === "document") {
+    return entry.status === "refused" || (entry.status === "written" && validId(entry.document_id) &&
+      typeof entry.title === "string" && typeof entry.format === "string" && Object.hasOwn(formats, entry.format));
+  }
+  return entry.kind === "answer" && validId(entry.answer_id) && Array.isArray(entry.segments) &&
+    entry.segments.every(segment => segment && typeof segment.text === "string" &&
+      (segment.kind === undefined || ["text", "bullet", "step"].includes(segment.kind)) &&
+      Array.isArray(segment.citations) && segment.citations.every(citation => citation &&
+        typeof citation.url === "string" && typeof citation.title === "string" &&
+        typeof citation.source_domain === "string"));
+}
+
+function renderEntry(entry) {
+  if (entry.kind === "answer") return showAnswer(entry);
+  if (entry.kind === "document") return showDocument(entry);
+  const node = message(entry.kind === "stopped" ? "assistant" : entry.kind);
+  node.append(element("p", entry.text));
+  return node;
+}
+
+function saveChat() {
+  try {
+    if (history.length) {
+      sessionStorage.setItem(storageKey, JSON.stringify({entries: history, latestAnswerId}));
+    } else {
+      sessionStorage.removeItem(storageKey);
+    }
+  } catch {
+    // Storage can be disabled or full.
+  }
+}
+
+function addEntry(entry) {
+  const node = renderEntry(entry);
+  history.push(entry);
+  if (history.length > historyLimit) {
+    history.shift();
+    messages.firstElementChild.remove();
+  }
+  saveChat();
+  return node;
+}
+
+function restoreChat() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(storageKey));
+    if (!Array.isArray(saved?.entries)) return;
+    history = saved.entries.slice(-historyLimit).filter(validEntry);
+    if (validId(saved.latestAnswerId)) latestAnswerId = saved.latestAnswerId;
+    history.forEach(renderEntry);
+    messages.lastElementChild?.scrollIntoView({block: "nearest"});
+  } catch {
+    // Unavailable storage or invalid JSON leaves an empty chat.
+  }
+}
+
 function resizeQuestion() {
   question.style.height = "auto";
   question.style.height = (question.scrollHeight + question.offsetHeight - question.clientHeight) + "px";
@@ -127,7 +193,7 @@ function putBack(text) {
 }
 
 function showError(text, detail = "The request failed. Please try again.") {
-  message("error").append(element("p", detail));
+  addEntry({kind: "error", text: detail});
   putBack(text);
 }
 
@@ -148,7 +214,7 @@ function cancelRequest() {
 }
 
 async function send(text, waiting) {
-  const request = {text, waiting, controller: new AbortController()};
+  const request = {text, waiting, controller: new AbortController(), previousAnswerId: latestAnswerId};
   pending = request;
   sendButton.type = "button";
   sendButton.textContent = "Stop";
@@ -156,17 +222,26 @@ async function send(text, waiting) {
     const response = await fetch("/api/ask", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({question: text, previous_answer_id: latestAnswerId}),
+      body: JSON.stringify({question: text, previous_answer_id: request.previousAnswerId}),
       signal: request.controller.signal
     });
+    if (pending !== request) return;
+    if (response.status === 404 && request.previousAnswerId) {
+      latestAnswerId = null;
+      showError(text, "That earlier answer has expired. Ask the question again.");
+      return;
+    }
     const result = await response.json();
     if (pending !== request) return;
     if (!response.ok) {
-      showError(text, result.message || undefined);
-    } else if (result.kind === "document") {
-      showDocument(result);
+      showError(text, typeof result?.message === "string" ? result.message : undefined);
     } else {
-      showAnswer(result);
+      if (!["answer", "document"].includes(result?.kind) || !validEntry(result)) {
+        showError(text);
+        return;
+      }
+      if (result.kind === "answer") latestAnswerId = result.answer_id;
+      addEntry(result);
     }
   } catch {
     if (pending === request) showError(text);
@@ -182,10 +257,10 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   const text = question.value.trim();
   if (!text || pending) return;
-  const sent = message("user");
+  const sent = addEntry({kind: "user", text});
   const waiting = element("p", "Working on it. Files can take up to two minutes.", "status");
   waiting.setAttribute("role", "status");
-  sent.append(element("p", text), waiting);
+  sent.append(waiting);
   question.value = "";
   resizeQuestion();
   question.focus({preventScroll: true});
@@ -206,7 +281,7 @@ sendButton.addEventListener("click", (event) => {
   if (!pending) return;
   event.preventDefault();
   const request = cancelRequest();
-  message("assistant").append(element("p", "Stopped."));
+  addEntry({kind: "stopped", text: "Stopped."});
   putBack(request.text);
   question.focus({preventScroll: true});
   messages.lastElementChild?.scrollIntoView({block: "nearest"});
@@ -215,9 +290,13 @@ sendButton.addEventListener("click", (event) => {
 document.querySelector("#new-chat").addEventListener("click", () => {
   cancelRequest();
   latestAnswerId = null;
+  history = [];
+  saveChat();
   messages.replaceChildren();
   intro.hidden = false;
   question.value = "";
   resizeQuestion();
   question.focus({preventScroll: true});
 });
+
+restoreChat();
