@@ -107,6 +107,10 @@ button:disabled { cursor: wait; opacity: 0.6; }
 textarea:focus { outline: none; border-color: var(--muted); }
 #privacy, #keyboard-hint, .message .status { margin: 0.55rem 0 0; font-size: 0.83rem; color: var(--muted); }
 
+@media (pointer: coarse) {
+  #keyboard-hint { display: none; }
+}
+
 @media (max-width: 30rem) {
   .shell { padding-inline: 0.65rem; }
   .topbar-inner { padding-inline: 1rem; }

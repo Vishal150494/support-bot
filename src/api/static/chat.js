@@ -270,7 +270,7 @@ form.addEventListener("submit", (event) => {
 
 question.addEventListener("input", resizeQuestion);
 question.addEventListener("keydown", (event) => {
-  if (event.key !== "Enter" || event.shiftKey || event.isComposing || matchMedia("(any-pointer: coarse)").matches) {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing || matchMedia("(pointer: coarse)").matches) {
     return;
   }
   event.preventDefault();

@@ -33,6 +33,7 @@ The page acceptance test rejects the capitalized word `Markdown` anywhere in the
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Used the primary pointer for Enter behavior and hid the keyboard hint on touch-first devices.
 - Saved up to 50 chat entries for the tab and made expired follow-ups recoverable without clearing the conversation.
 - Added Stop, Copy and New chat, with late responses ignored after cancellation.
 - Kept the growing composer visible, added keyboard sending, and restored questions after failed requests when the draft was empty.
