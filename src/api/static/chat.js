@@ -6,6 +6,7 @@ const messages = document.querySelector("#messages");
 const status = document.querySelector("#status");
 let latestAnswerId = null;
 let busy = false;
+let answerNumber = 0;
 
 const formats = {pdf: "PDF", docx: "Word", pptx: "PowerPoint", xlsx: "Excel", csv: "CSV", md: "markdown"};
 
@@ -39,20 +40,67 @@ function source(citation) {
 
 function showAnswer(answer) {
   latestAnswerId = answer.answer_id;
+  const sourcePrefix = "answer-" + (++answerNumber) + "-source-";
   const node = message("assistant");
   if (answer.message) node.append(element("p", answer.message));
+  const sources = new Map();
+  const groups = [];
   for (const segment of answer.segments) {
-    node.append(element("p", segment.text));
-    const links = element("ul", undefined, "sources");
+    const numbers = new Set();
     for (const citation of segment.citations) {
       const link = source(citation);
-      if (link) {
-        const item = element("li");
-        item.append(link);
-        links.append(item);
-      }
+      if (!link) continue;
+      if (!sources.has(link.href)) sources.set(link.href, {number: sources.size + 1, link});
+      numbers.add(sources.get(link.href).number);
     }
-    if (links.childElementCount) node.append(links);
+    const kind = segment.kind || "text";
+    if (groups.at(-1)?.kind !== kind) groups.push({kind, segments: []});
+    groups.at(-1).segments.push({text: segment.text, numbers: [...numbers].sort((a, b) => a - b)});
+  }
+
+  function references(target, numbers) {
+    for (const number of numbers) {
+      const anchor = element("a", "[" + number + "]");
+      anchor.href = "#" + sourcePrefix + number;
+      target.append(" ", anchor);
+    }
+  }
+
+  for (const group of groups) {
+    if (group.kind !== "text") {
+      const list = element(group.kind === "step" ? "ol" : "ul");
+      for (const segment of group.segments) {
+        const item = element("li", segment.text);
+        references(item, segment.numbers);
+        list.append(item);
+      }
+      node.append(list);
+      continue;
+    }
+    const sentences = group.segments.flatMap(segment =>
+      segment.text.split(/(?<=[.!?])\s+/).map(text => ({text, numbers: segment.numbers}))
+    );
+    for (let start = 0; start < sentences.length; start += 3) {
+      const para = element("p");
+      const part = sentences.slice(start, start + 3);
+      part.forEach((sentence, index) => {
+        if (index) para.append(" ");
+        para.append(sentence.text);
+        if (sentence.numbers.join() !== part[index + 1]?.numbers.join()) references(para, sentence.numbers);
+      });
+      node.append(para);
+    }
+  }
+  if (sources.size) {
+    node.append(element("p", "Sources"));
+    const list = element("ol", undefined, "sources");
+    for (const {number, link} of sources.values()) {
+      const item = element("li");
+      item.id = sourcePrefix + number;
+      item.append(link);
+      list.append(item);
+    }
+    node.append(list);
   }
 }
 

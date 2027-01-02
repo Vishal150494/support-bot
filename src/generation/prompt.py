@@ -19,7 +19,9 @@ If the question is unrelated to broker platform mechanics or the Indian securiti
 
 SYSTEM_PROMPT = SUPPORT_PROMPT + """
 
-When you can answer, break the answer into segments in answer_segments. Each segment is one self-contained claim or sentence, paired with the chunk_id(s) of every context chunk that supports it. Every factual segment must cite at least one chunk_id — never state a fact without a supporting chunk_id.
+Give the direct answer in the first sentence. Use everyday words and explain any necessary technical term. Write sentences that read as one connected answer, and avoid repeating information.
+
+Use answer_segments with kind "text" for prose, "step" for procedures in order, and "bullet" for other lists. Each segment is one claim, sentence, or list item. Every segment must cite the IDs of the chunks that support it.
 
 Keep answers concise, factual, and neutral. Do not editorialize or add caveats beyond what's needed for accuracy.
 

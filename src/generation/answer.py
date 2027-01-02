@@ -31,6 +31,7 @@ class Citation:
 class Segment:
     text: str
     citations: list[Citation]
+    kind: Literal["text", "bullet", "step"] = "text"
 
 
 @dataclass
@@ -47,10 +48,14 @@ class CitedText(BaseModel):
     chunk_ids: list[str]
 
 
+class AnswerSegmentReply(CitedText):
+    kind: Literal["text", "bullet", "step"] = "text"
+
+
 class AnswerReply(BaseModel):
     answerable: bool
     refusal_reason: str | None
-    answer_segments: list[CitedText]
+    answer_segments: list[AnswerSegmentReply]
     file_request: Literal["none", "pdf", "docx", "pptx", "xlsx", "csv", "md"] = "none"
 
 
@@ -114,7 +119,7 @@ def answer_question(question, *, llm, search) -> Answer:
     for claim in reply.answer_segments:
         citations = citations_for(claim.chunk_ids, available)
         if claim.text.strip() and citations:
-            segments.append(Segment(claim.text.strip(), citations))
+            segments.append(Segment(claim.text.strip(), citations, claim.kind))
     if segments:
         return Answer("answered", None, "", segments, file_request)
     return _refuse(file_request=file_request)
