@@ -25,9 +25,15 @@ def _get_model() -> SentenceTransformer:
     global _model
     with _model_lock:
         if _model is None:
+            from huggingface_hub.errors import LocalEntryNotFoundError
             from sentence_transformers import SentenceTransformer
 
-            _model = SentenceTransformer(config.MODEL_ID)
+            try:
+                _model = SentenceTransformer(config.MODEL_ID, local_files_only=True)
+            except (LocalEntryNotFoundError, OSError) as error:
+                if not isinstance(error, LocalEntryNotFoundError) and not isinstance(error.__cause__, LocalEntryNotFoundError):
+                    raise
+                _model = SentenceTransformer(config.MODEL_ID, local_files_only=False)
         return _model
 
 

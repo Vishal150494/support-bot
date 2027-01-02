@@ -2,7 +2,7 @@
 
 **Status:** stage 9 code and local checks complete, live Gemini verification assigned to Vishal
 **Stage and branch:** 9, `report`
-**Next task:** warm the cached embedding model when the real app starts
+**Next task:** group answer text and consolidate citations in the browser and terminal
 
 ## Needs Vishal
 - Run `poetry run python -m eval.run_answers --output data/eval/answers-round2.json` from the project root. Use the first ten answerable results for the Stage 5 check. Review all refusal reasons and any refused answerable questions for Stage 6.
@@ -29,6 +29,7 @@ The page acceptance test rejects the capitalized word `Markdown` anywhere in the
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Loaded the embedding model from cache first and warmed it in the background for the real app. Failed warmups leave the first search free to retry.
 - Fixed Gemini transport retries, gave document attempts a longer timeout and single-shot fallback, and added sanitized diagnostics.
 - PR #14 review fix 5. Logged unexpected exception types and code locations while keeping the existing response and excluding request and provider details.
 - PR #14 review fix 4. Serialized lazy embedding model initialization so simultaneous first requests share one load.

@@ -91,7 +91,7 @@ class LimitedLLM:
         return self.generate_json(**kwargs)
 
 
-def create_app(*, llm, search, settings: Settings) -> FastAPI:
+def create_app(*, llm, search, settings: Settings, _warmup=None) -> FastAPI:
     state = ChatState()
     limits = Limits(settings)
     model = LimitedLLM(llm, limits)
@@ -104,13 +104,23 @@ def create_app(*, llm, search, settings: Settings) -> FastAPI:
                 await asyncio.sleep(60)
                 state.expire()
 
-        task = asyncio.create_task(expire())
+        async def warm_model():
+            try:
+                await asyncio.to_thread(_warmup)
+            except Exception as error:
+                _LOGGER.warning("Embedding model warmup failed: %s", type(error).__name__)
+
+        tasks = [asyncio.create_task(expire())]
+        if _warmup is not None:
+            tasks.append(asyncio.create_task(warm_model()))
         try:
             yield
         finally:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
+                with suppress(asyncio.CancelledError):
+                    await task
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -205,5 +215,6 @@ def create_app(*, llm, search, settings: Settings) -> FastAPI:
 
 def create_default_app() -> FastAPI:
     from src.retrieval.default import search
+    from src.retrieval.retriever import _get_model
 
-    return create_app(llm=GeminiLLM(), search=search, settings=Settings())
+    return create_app(llm=GeminiLLM(), search=search, settings=Settings(), _warmup=_get_model)
