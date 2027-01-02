@@ -274,3 +274,35 @@ def test_page_is_safe_against_injected_html(tmp_path):
     policy = page.headers["content-security-policy"]
     assert "default-src 'self'" in policy and "unsafe-inline" not in policy
     assert page.headers["x-content-type-options"] == "nosniff"
+
+
+def page_source(tmp_path):
+    app, _ = build(tmp_path)
+
+    async def run():
+        async with client(app) as c:
+            page = (await c.get("/")).text
+            names = re.findall(r'(?:src|href)="(/static/[^"]+\.(?:js|css))"', page)
+            return page, {name: (await c.get(name)).text for name in names}
+
+    page, files = asyncio.run(run())
+    return page, "".join(v for k, v in files.items() if k.endswith(".js"))
+
+
+def test_page_keeps_the_chat_for_the_tab_only_and_inserts_text_safely(tmp_path):
+    _, code = page_source(tmp_path)
+    assert "sessionStorage" in code and "localStorage" not in code
+    for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert unsafe not in code
+
+
+def test_enter_sends_and_shift_enter_does_not(tmp_path):
+    _, code = page_source(tmp_path)
+    assert "keydown" in code and "shiftKey" in code and "isComposing" in code
+
+
+def test_page_offers_new_chat_stop_and_copy(tmp_path):
+    page, code = page_source(tmp_path)
+    for label in ("New chat", "Stop", "Copy"):
+        assert label in page + code
+    assert "AbortController" in code and "Shift+Enter" in page + code
