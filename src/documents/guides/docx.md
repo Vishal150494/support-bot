@@ -16,4 +16,4 @@ For a document that someone will edit, extend or paste into their own.
 - No line under the title, including the one in Word's default Title style.
 - Tables are real tables with a repeating header row and thin horizontal lines.
 - Every list of steps starts again at 1.
-- Citations and the source list work as in the PDF.
+- No citation marks in the text. The source list works as in the PDF.
