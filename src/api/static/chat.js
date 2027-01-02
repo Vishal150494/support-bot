@@ -3,7 +3,7 @@
 const form = document.querySelector("#composer");
 const question = document.querySelector("#question");
 const messages = document.querySelector("#messages");
-const status = document.querySelector("#status");
+const sendButton = form.querySelector("button");
 let latestAnswerId = null;
 let busy = false;
 
@@ -91,31 +91,46 @@ function showDocument(documentResult) {
   }
 }
 
-async function send(path, body, waiting) {
-  if (busy) return;
+function resizeQuestion() {
+  question.style.height = "auto";
+  question.style.height = (question.scrollHeight + question.offsetHeight - question.clientHeight) + "px";
+}
+
+function putBack(text) {
+  if (!question.value) {
+    question.value = text;
+    resizeQuestion();
+  }
+}
+
+function showError(text, detail = "The request failed. Please try again.") {
+  message("error").append(element("p", detail));
+  putBack(text);
+}
+
+async function send(text, waiting) {
   busy = true;
-  status.textContent = waiting;
-  document.querySelectorAll("button").forEach((button) => { button.disabled = true; });
+  sendButton.disabled = true;
   try {
-    const response = await fetch(path, {
+    const response = await fetch("/api/ask", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify(body)
+      body: JSON.stringify({question: text, previous_answer_id: latestAnswerId})
     });
     const result = await response.json();
     if (!response.ok) {
-      message("error").append(element("p", result.message || "The request failed. Please try again."));
+      showError(text, result.message || undefined);
     } else if (result.kind === "document") {
       showDocument(result);
     } else {
       showAnswer(result);
     }
   } catch {
-    message("error").append(element("p", "The request failed. Please try again."));
+    showError(text);
   } finally {
     busy = false;
-    status.textContent = "";
-    document.querySelectorAll("button").forEach((button) => { button.disabled = false; });
+    waiting.remove();
+    sendButton.disabled = false;
     messages.lastElementChild?.scrollIntoView({block: "nearest"});
   }
 }
@@ -124,9 +139,22 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   const text = question.value.trim();
   if (!text || busy) return;
-  message("user").append(element("p", text));
+  const sent = message("user");
+  const waiting = element("p", "Working on it. Files can take up to two minutes.", "status");
+  waiting.setAttribute("role", "status");
+  sent.append(element("p", text), waiting);
   question.value = "";
-  const couldRequestFile = latestAnswerId || /\b(pdf|word|docx|powerpoint|pptx?|slides|presentation|excel|xlsx|csv|md|markdown|spreadsheet|file|document|artifact|download)\b/i.test(text);
-  const waiting = couldRequestFile ? "Preparing your file. This can take up to two minutes." : "Looking up your question…";
-  send("/api/ask", {question: text, previous_answer_id: latestAnswerId}, waiting);
+  resizeQuestion();
+  question.focus({preventScroll: true});
+  sent.scrollIntoView({block: "nearest"});
+  send(text, waiting);
+});
+
+question.addEventListener("input", resizeQuestion);
+question.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing || matchMedia("(any-pointer: coarse)").matches) {
+    return;
+  }
+  event.preventDefault();
+  if (!busy) form.requestSubmit();
 });

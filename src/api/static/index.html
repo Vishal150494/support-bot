@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <title>Investor Support</title>
   <link rel="stylesheet" href="/static/chat.css">
   <script src="/static/chat.js" defer></script>
@@ -27,11 +27,11 @@
       <label for="question">Your question</label>
       <div class="compose-row">
         <textarea id="question" name="question" rows="2" required maxlength="500"
-          placeholder="Ask a support question" aria-describedby="privacy"></textarea>
+          placeholder="Ask a support question" aria-describedby="privacy keyboard-hint"></textarea>
         <button class="send" type="submit">Send</button>
       </div>
       <p id="privacy">Keep account numbers and other personal details out of the chat.</p>
-      <p class="status" id="status" role="status"></p>
+      <p id="keyboard-hint">Enter to send · Shift+Enter for a new line</p>
     </form>
   </main>
 </body>

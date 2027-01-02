@@ -31,6 +31,7 @@ The page acceptance test rejects the capitalized word `Markdown` anywhere in the
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Kept the growing composer visible, added keyboard sending, and restored questions after failed requests when the draft was empty.
 - Kept plain labels for filler items and added one small-model correction when a spreadsheet loses a percentage basis.
 - Kept file sources in one final list or worksheet, with a deduplicated source column only when requested for CSV.
 - Added report-only scoring with alternate URLs and verified that the saved answers checkpoint stayed byte-for-byte unchanged.
