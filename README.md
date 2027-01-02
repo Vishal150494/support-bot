@@ -33,7 +33,7 @@ poetry run python scripts/build_index.py load
 poetry install
 ```
 
-Copy `.env.example` to `.env` and set `GEMINI_API_KEY` locally, or provide it in the application's environment. Then start the chat and open [localhost](http://127.0.0.1:8000).
+Copy `.env.example` to `.env` and set `GEMINI_API_KEY` locally, or provide it in the application's environment. To enable the optional Cloudflare backup, also set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. The app runs with Gemini alone when those backup settings are absent. Then start the chat and open [localhost](http://127.0.0.1:8000).
 
 ```sh
 poetry run uvicorn src.api.main:create_default_app --factory --no-proxy-headers --no-access-log

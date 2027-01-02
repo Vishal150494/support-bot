@@ -7,6 +7,7 @@ from pathlib import Path
 
 from eval.run_retrieval import chunk_source_keys, source_key
 from src.generation.answer import answer_question
+from src.generation.cloudflare import CloudflareLLM
 from src.generation.llm import GeminiLLM, LLMError, QuotaExceeded
 from src.retrieval.default import search
 
@@ -22,7 +23,7 @@ def run(questions: list[dict], output: Path, *, llm, search) -> dict:
         try:
             result = asdict(answer_question(question["question"], llm=llm, search=search))
         except QuotaExceeded:
-            print("Gemini quota reached. The evaluation can resume from its checkpoint.")
+            print("Model quota reached. The evaluation can resume from its checkpoint.")
             break
         except LLMError:
             result = {"status": "error"}
@@ -68,12 +69,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("data/eval/answers.json"))
     parser.add_argument("--report-only", action="store_true", help="score the saved results without model calls")
+    parser.add_argument("--backup", action="store_true", help="run only Cloudflare and save to answers-backup.json")
     args = parser.parse_args()
+    if args.backup:
+        args.output = Path("data/eval/answers-backup.json")
     questions = json.loads(Path(__file__).with_name("questions.json").read_text(encoding="utf-8"))
     if args.report_only:
         results = json.loads(args.output.read_text(encoding="utf-8"))
     else:
-        results = run(questions, args.output, llm=GeminiLLM(attempts=1), search=search)
+        llm = CloudflareLLM() if args.backup else GeminiLLM(attempts=1)
+        results = run(questions, args.output, llm=llm, search=search)
     with OUTPUT_FILE.open(encoding="utf-8") as chunks:
         report(questions, results, chunks=map(json.loads, chunks))
 

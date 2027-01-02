@@ -29,6 +29,10 @@ poetry run python -m eval.run_answers --report-only --output data/eval/answers-r
 
 The saved checkpoint was unchanged. This score measures the answers generated before item 3, the answer-readability changes. The report-only command makes no Gemini requests.
 
+## Cloudflare backup trial
+
+On 2027-01-02, Vishal's backup trial scored **29 of 30 answers citing an expected source** and **10 of 10 refusals with the expected reason**. `q26` was the only miss because its cited sources were outside that question's expected list.
+
 ## Round 2 export and browser checks
 
 Rendered the guide with steps, options, and key figures and the rates table with long cells as PDF, Word, and PowerPoint. Inspected all three PDF pages, three Word pages, and twelve PowerPoint slides. LibreOffice rendered the Office files, and Poppler rasterized every page. The Word table repeated its header and continued one long row across the page break. No clipped or overlapping text was observed. Compared title hierarchy and styling with the approved sample PDF and presentation. Samples are in local `data/samples/`.
