@@ -36,24 +36,18 @@ def clean(value: str) -> str:
 
 
 class Sources:
-    """Numbers each source once, in the order it is first cited."""
+    """Collect each source in the order it is first cited."""
 
     def __init__(self, document):
         self.items = {}
         for section in document.sections:
             for item in [*section.paragraphs, *(section.table.rows if section.table else [])]:
                 for citation in item.citations:
-                    self.items.setdefault(citation.url, (len(self.items) + 1, citation))
-
-    def numbers(self, citations) -> list[int]:
-        return sorted({self.items[citation.url][0] for citation in citations})
-
-    def table(self, table) -> list[int]:
-        return self.numbers([citation for row in table.rows for citation in row.citations])
+                    self.items.setdefault(citation.url, citation)
 
     def listed(self):
-        for url, (number, citation) in self.items.items():
-            yield number, clean(citation.title), url, PUBLISHERS.get(citation.source_domain, citation.source_domain)
+        for url, citation in self.items.items():
+            yield clean(citation.title), url, PUBLISHERS.get(citation.source_domain, citation.source_domain)
 
 
 def kind(paragraph) -> str:
@@ -108,8 +102,6 @@ def pdf(document) -> bytes:
     page.set_fallback_fonts(["Fallback"], exact_match=False)
     page.add_page()
     left, width = page.l_margin, page.epw
-    sources = Sources(document)
-    links = {number: page.add_link() for number, *_ in sources.listed()}
 
     def style(size, color=INK, bold=False):
         page.set_font("Plex", "B" if bold else "", size)
@@ -117,15 +109,6 @@ def pdf(document) -> bytes:
 
     def block(text, height):
         page.multi_cell(width, height, clean(text), align="L", new_x="LMARGIN", new_y="NEXT")
-
-    def references(numbers):
-        style(8, ACCENT, True)
-        for number in numbers:
-            text = f"\u00a0[{number}]"
-            # Never split a citation across two lines.
-            if page.get_x() + page.get_string_width(text) > page.w - page.r_margin:
-                page.ln(5.6)
-            page.write(5.6, text, link=links[number])
 
     style(23, bold=True)
     block(document.title, 9.5)
@@ -156,7 +139,6 @@ def pdf(document) -> bytes:
                 page.write(5.6, f"{label(paragraph)}: ")
             style(10.5)
             page.write(5.6, clean(paragraph.text))
-            references(sources.numbers(paragraph.citations))
             page.ln(5.6)
             page.set_left_margin(left)
             page.set_x(left)
@@ -174,11 +156,6 @@ def pdf(document) -> bytes:
                 for cells in [table.columns, *(row.cells for row in table.rows)]:
                     grid.row([clean(cell) for cell in cells])
             page.set_x(left)
-            page.ln(1.5)
-            style(8.5, MUTED)
-            page.write(5, "Table source:")
-            references(sources.table(table))
-            page.ln(5)
 
     if page.will_page_break(30):
         page.add_page()
@@ -187,13 +164,9 @@ def pdf(document) -> bytes:
     page.start_section("Sources")
     block("Sources", 6)
     page.ln(1.5)
-    for number, title, url, publisher in sources.listed():
+    for title, url, publisher in Sources(document).listed():
         if page.will_page_break(12):
             page.add_page()
-        page.set_link(links[number], y=page.get_y(), page=page.page_no())
-        style(9, ACCENT, True)
-        page.cell(9, 5, f"[{number}]")
-        page.set_left_margin(left + 9)
         style(9)
         page.write(5, title, link=url)
         style(9, MUTED)
@@ -254,13 +227,6 @@ def word(document) -> bytes:
     border = output.styles["Title"].element.pPr.find(qn("w:pBdr"))
     if border is not None:
         border.getparent().remove(border)
-    sources = Sources(document)
-
-    def references(paragraph, numbers):
-        for number in numbers:
-            run = paragraph.add_run(f"\u00a0[{number}]")
-            run.font.size, run.font.bold, run.font.color.rgb = Pt(8), True, RGBColor(*ACCENT)
-
     output.add_heading(clean(document.title), 0)
     for section in document.sections:
         output.add_heading(clean(section.heading), 1)
@@ -276,7 +242,6 @@ def word(document) -> bytes:
                 _restart_numbering(output, line, state)
             else:
                 state["num"] = None
-            references(line, sources.numbers(paragraph.citations))
         if section.table:
             table = section.table
             grid = output.add_table(rows=0, cols=len(table.columns), style="Table Grid")
@@ -303,10 +268,6 @@ def word(document) -> bytes:
                 if index == 0:
                     repeat = OxmlElement("w:tblHeader")
                     row._tr.get_or_add_trPr().append(repeat)
-            note = output.add_paragraph("Table source:")
-            note.paragraph_format.space_before = Pt(5)
-            note.runs[0].font.size, note.runs[0].font.color.rgb = Pt(9), RGBColor(*MUTED)
-            references(note, sources.table(table))
     for grid in output.tables:
         borders = OxmlElement("w:tblBorders")
         for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
@@ -317,8 +278,8 @@ def word(document) -> bytes:
             borders.append(line)
         grid._tbl.tblPr.append(borders)
     output.add_heading("Sources", 1)
-    for number, title, url, publisher in sources.listed():
-        line = output.add_paragraph(f"[{number}] ")
+    for title, url, publisher in Sources(document).listed():
+        line = output.add_paragraph()
         _word_link(line, title, url)
         line.add_run(f"  {publisher}").font.color.rgb = RGBColor(*MUTED)
     footer = page.footer.paragraphs[0]
@@ -465,8 +426,7 @@ def slides(document) -> bytes:
     for name in (b"hlink", b"folHlink"):
         theme._blob = re.sub(rb"(<a:%s><a:srgbClr val=\")[0-9A-F]{6}" % name, rb"\g<1>" + accent, theme._blob)
     title_only = deck.slide_layouts[5]
-    sources = Sources(document)
-    listed = list(sources.listed())
+    listed = list(Sources(document).listed())
 
     def run(paragraph, text, size, color=INK, bold=False):
         part = paragraph.add_run()
@@ -492,10 +452,6 @@ def slides(document) -> bytes:
         frame.paragraphs[0].line_spacing = 0.95
         run(frame.paragraphs[0], text, size, color, True)
 
-    def references(line, citations):
-        for number in sources.numbers(citations):
-            run(line, f"\u00a0[{number}]", 13, ACCENT, True)
-
     def content(heading, wide=False):
         """Return a new slide and the height where its content starts."""
         slide = deck.slides.add_slide(title_only)
@@ -517,7 +473,6 @@ def slides(document) -> bytes:
             if label(paragraph):
                 run(line, f"{label(paragraph)}: ", size, INK, True)
             run(line, paragraph.text, size)
-            references(line, paragraph.citations)
         return step
 
     def columns(slide, items, top, name):
@@ -538,7 +493,6 @@ def slides(document) -> bytes:
             run(box(slide, left, top, width, head).paragraphs[0], label(item), size, ACCENT, True)
             line = box(slide, left, top + head + space, width, used - head - space).paragraphs[0]
             run(line, item.text, text)
-            references(line, item.citations)
 
     def grid(slide, table, rows, widths, top):
         heights = [_row_height(cells, widths) for cells in [table.columns, *(row.cells for row in rows)]]
@@ -556,16 +510,11 @@ def slides(document) -> bytes:
                 line = cell.text_frame.paragraphs[0]
                 line.alignment = PP_ALIGN.RIGHT if numeric(table, column) else PP_ALIGN.LEFT
                 run(line, value, 16, ACCENT if index == 0 else INK, index == 0)
-        line = box(slide, LEFT + 0.1, top + sum(heights) + 0.12, WIDE, 0.3).paragraphs[0]
-        run(line, "Table source:", 13, MUTED)
-        references(line, [citation for row in rows for citation in row.citations])
 
     cover = deck.slides.add_slide(title_only)
     cover.background.fill.solid()
     cover.background.fill.fore_color.rgb = SlideColor(*ACCENT)
     title(cover, document.title, 48, (255, 255, 255), 1.6, 10.5, 4.0, MSO_ANCHOR.BOTTOM)
-    publishers = list(dict.fromkeys(publisher for *_, publisher in listed))
-    run(box(cover, LEFT, 5.95, 10.5, 0.4).paragraphs[0], "Sources: " + ", ".join(publishers), 20, (214, 232, 233))
 
     for section in document.sections:
         heading = section.heading
@@ -607,10 +556,10 @@ def slides(document) -> bytes:
     for start in range(0, len(listed), 9):
         slide, top = content("Sources" if start == 0 else "Sources (continued)")
         frame = box(slide, COLUMN, top, COLUMN_WIDTH, 5.7)
-        for index, (number, name, url, publisher) in enumerate(listed[start:start + 9]):
+        for index, (name, url, publisher) in enumerate(listed[start:start + 9]):
             line = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
             line.space_after = SlidePt(8)
-            run(line, f"[{number}]  ", 16, ACCENT, True)
+            run(line, f"{start + index + 1}.  ", 16, ACCENT, True)
             run(line, name, 16).hyperlink.address = url
             run(line, f"  {publisher}", 16, MUTED)
     stream = io.BytesIO()
@@ -628,29 +577,34 @@ def safe(value: str) -> str:
     return value
 
 
-def _urls(citations) -> str:
-    return " ".join(dict.fromkeys(citation.url for citation in citations))
-
-
-def _notes(document):
-    yield ["Section", "Text", "Source"]
+def _notes(document, source=None):
+    yield ["Section", "Text", *(["Source"] if source else [])]
     for section in document.sections:
         for paragraph in section.paragraphs:
-            yield [section.heading, plain(paragraph), _urls(paragraph.citations)]
+            yield [section.heading, plain(paragraph), *([source(paragraph.citations)] if source else [])]
 
 
-def _data(table):
-    yield [*table.columns, "Source"]
+def _data(table, source=None):
+    yield [*table.columns, *(["Source"] if source else [])]
     for row in table.rows:
-        yield [*row.cells, _urls(row.citations)]
+        yield [*row.cells, *([source(row.citations)] if source else [])]
 
 
 def comma_separated(document) -> bytes:
-    """Only the tables, ready for calculations. Without a table, the text with its sources."""
-    tables = [list(_data(section.table)) for section in document.sections if section.table]
+    """Export tables if present, otherwise one row per paragraph."""
+    seen = set()
+
+    def addresses(citations):
+        urls = dict.fromkeys(citation.url for citation in citations)
+        first = " ".join(url for url in urls if url not in seen)
+        seen.update(urls)
+        return first
+
+    source = addresses if document.include_sources else None
+    tables = [_data(section.table, source) for section in document.sections if section.table]
     text = io.StringIO(newline="")
     writer = csv.writer(text)
-    for index, rows in enumerate(tables or [list(_notes(document))]):
+    for index, rows in enumerate(tables or [_notes(document, source)]):
         if index:
             writer.writerow([])
         writer.writerows([safe(cell) for cell in row] for row in rows)
@@ -660,7 +614,7 @@ def comma_separated(document) -> bytes:
 def workbook(document) -> bytes:
     book = Workbook()
     book.remove(book.active)
-    used = set()
+    used = {"sources"}
 
     def sheet(name, rows):
         name = re.sub(r"[\[\]:*?/\\']", " ", clean(name)).strip()[:28] or "Data"
@@ -690,6 +644,13 @@ def workbook(document) -> bytes:
     notes = list(_notes(document))
     if len(notes) > 1:
         sheet("Notes", notes)
+    used.remove("sources")
+    sheet("Sources", [
+        ("Title", "Publisher", "Address"),
+        *((title, publisher, url) for title, url, publisher in Sources(document).listed()),
+    ])
+    for cell in book["Sources"]["C"][1:]:
+        cell.hyperlink = cell.value
     stream = io.BytesIO()
     book.save(stream)
     return stream.getvalue()
@@ -700,11 +661,6 @@ def _md(value: str) -> str:
 
 
 def markdown(document) -> bytes:
-    sources = Sources(document)
-
-    def references(numbers):
-        return "".join(f" \\[{number}\\]" for number in numbers)
-
     lines = [f"# {_md(document.title)}"]
     for section in document.sections:
         lines += ["", f"## {_md(section.heading)}"]
@@ -715,15 +671,14 @@ def markdown(document) -> bytes:
                 lines.append("")
             mark = {"text": "", "bullet": "- ", "figure": "- ", "step": "1. "}[current]
             lead = f"**{_md(label(paragraph))}:** " if label(paragraph) else ""
-            lines.append(mark + lead + _md(paragraph.text) + references(sources.numbers(paragraph.citations)))
+            lines.append(mark + lead + _md(paragraph.text))
             previous = current
         if section.table:
             table = section.table
             lines += ["", "| " + " | ".join(map(_md, table.columns)) + " |", "|" + " --- |" * len(table.columns)]
             lines += ["| " + " | ".join(map(_md, row.cells)) + " |" for row in table.rows]
-            lines += ["", "Table source:" + references(sources.table(table))]
     lines += ["", "## Sources", ""]
-    lines += [f"{number}. [{_md(title)}](<{url}>), {publisher}" for number, title, url, publisher in sources.listed()]
+    lines += [f"- [{_md(title)}](<{url}>), {publisher}" for title, url, publisher in Sources(document).listed()]
     return ("\n".join([*lines, "", NOTICE]) + "\n").encode("utf-8")
 
 

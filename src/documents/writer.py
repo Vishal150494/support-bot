@@ -29,6 +29,15 @@ Put plain numbers in table cells and the unit in the column name, such as Rate (
 Cite known chunk IDs for every paragraph and table row. Return only the structured document.
 Set refusal_reason to "none" when answerable, and return no sections when refusing."""
 _GUIDES = Path(__file__).with_name("guides")
+_SOURCE_TERMS = r"(?:source(?:\s+(?:links?|addresses?))?|sources|links?|references?)"
+_SOURCE_REQUEST = re.compile(
+    rf"\b(?:with|include|add|show|list|cite|give me|provide)\s+(?:(?:the|all|article)\s+)*{_SOURCE_TERMS}"
+    r"\b(?!\s+of\b)", re.IGNORECASE,
+)
+_NO_SOURCES = re.compile(
+    rf"\b(?:no|without|omit|exclude|do not include|don't include)\s+(?:any\s+|the\s+)?{_SOURCE_TERMS}\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -65,6 +74,7 @@ class Document:
     message: str
     title: str = ""
     sections: list[Section] = field(default_factory=list)
+    include_sources: bool = False
 
 
 class RowReply(BaseModel):
@@ -169,4 +179,5 @@ def write_document(request, *, format, question, answer, llm, search) -> Documen
     title = reply.title.strip()
     if not title or repeats(title):
         title = next(iter(headings), "Support guide")
-    return Document("written", None, "", title, sections)
+    include_sources = format == "csv" and bool(_SOURCE_REQUEST.search(request)) and not _NO_SOURCES.search(request)
+    return Document("written", None, "", title, sections, include_sources)
