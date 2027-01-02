@@ -63,6 +63,23 @@ def test_csv_checks_the_exported_cells_for_both_percentage_bases(corrected):
     assert calls[1]["prompt"].split("</document_request>")[-1].find("premium") >= 0
 
 
+@pytest.mark.parametrize("format", ["csv", "xlsx"])
+@pytest.mark.parametrize(("basis", "cell"), [
+    ("the premium received", "Premium"),
+    ("the premium on the sell side", "Premium"),
+    ("the intrinsic value of an exercised option", "Intrinsic value"),
+    ("the premium at the time of sale", "Premium"),
+    ("your total premium", "Premium"),
+])
+def test_spreadsheet_keeps_the_first_basis_word_for_rates_it_exports(format, basis, cell):
+    reply = _table_reply(["0.150", cell])
+    result, calls = _write_rates(
+        format, [reply, reply], previous_text=f"The rate is .15% of {basis}. An example mentions 90% of traders.",
+    )
+    assert result.status == "written"
+    assert [call["model"] for call in calls] == [STRONG_MODEL]
+
+
 def _table_reply(values):
     return {
         "answerable": True, "refusal_reason": "none", "title": "Billing options",
@@ -77,9 +94,11 @@ def _table_reply(values):
     }
 
 
-def _write_rates(format, replies, calls=None):
+def _write_rates(
+    format, replies, calls=None, *, previous_text="Use 0.15% of intrinsic value and 0.10% of the premium.",
+):
     calls = [] if calls is None else calls
-    previous = Answer("answered", None, "", [Segment("Use 0.15% of intrinsic value and 0.10% of the premium.", [])])
+    previous = Answer("answered", None, "", [Segment(previous_text, [])])
 
     class Model:
         def generate_json(self, **kwargs):

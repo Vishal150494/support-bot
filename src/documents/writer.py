@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal
 from html import escape
 from pathlib import Path
 from typing import Literal
@@ -38,9 +39,9 @@ _NO_SOURCES = re.compile(
     rf"\b(?:no|without|omit|exclude|do not include|don't include)\s+(?:any\s+|the\s+)?{_SOURCE_TERMS}\b",
     re.IGNORECASE,
 )
+_NUMBER = r"(?<![\w.])-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?!\w|\.[0-9])"
 _PERCENTAGE_BASIS = re.compile(
-    r"\d\s*(?:%|percent\b)\s+of\s+(?:(?:the|an?|your)\s+)?"
-    r"((?:(?!\s*\b(?:and|or|for|when|if|is|are)\b)[\w -])+)",
+    rf"({_NUMBER})\s*(?:%|percent\b)\s+of\s+(?:(?:the|an?|your|total)\s+)*(\w+)",
     re.IGNORECASE,
 )
 
@@ -123,14 +124,17 @@ def _words(text: str) -> set[str]:
 
 
 def _missing_bases(document: Document, previous: str, format: str) -> list[str]:
-    bases = dict.fromkeys(_normalized(match[1]) for match in _PERCENTAGE_BASIS.finditer(previous))
+    rates = _PERCENTAGE_BASIS.findall(previous.casefold())
+    if not rates:
+        return []
     tables = [section.table for section in document.sections if section.table]
     texts = [cell for table in tables for cells in [table.columns, *(row.cells for row in table.rows)] for cell in cells]
     if format == "xlsx" or not tables:
         texts.extend(section.heading for section in document.sections)
         texts.extend(f"{p.label} {p.text}" for section in document.sections for p in section.paragraphs)
-    normalized = [f" {_normalized(value)} " for value in texts]
-    return [basis for basis in bases if basis and not any(f" {basis} " in text for text in normalized)]
+    numbers = {Decimal(number) for text in texts for number in re.findall(_NUMBER, text)}
+    words = set(_normalized(" ".join(texts)).split())
+    return list(dict.fromkeys(basis for number, basis in rates if Decimal(number) in numbers and basis not in words))
 
 
 def write_document(request, *, format, question, answer, llm, search) -> Document:
@@ -172,7 +176,7 @@ def write_document(request, *, format, question, answer, llm, search) -> Documen
     payload = generate(model=SMALL_MODEL, **arguments)
     document = _document_from_reply(payload, model=SMALL_MODEL, chunks=chunks, question=question, request=request,
                                     format=format)
-    if _missing_bases(document, previous, format):
+    if document.status != "written" or _missing_bases(document, previous, format):
         raise LLMError("The model omitted what the percentages apply to.")
     return document
 
