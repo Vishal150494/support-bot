@@ -34,7 +34,7 @@ The page acceptance test rejects the capitalized word `Markdown` anywhere in the
 - Kept plain labels for filler items and added one small-model correction when a spreadsheet loses a percentage basis.
 - Kept file sources in one final list or worksheet, with a deduplicated source column only when requested for CSV.
 - Added report-only scoring with alternate URLs and verified that the saved answers checkpoint stayed byte-for-byte unchanged.
-- Added paragraph and list rendering with numbered citations and one source list in the browser and terminal.
+- Grouped whole answer segments into paragraphs and lists, with sources listed once at the end in the browser and terminal.
 - Loaded the embedding model from cache first and warmed it in the background for the real app. Failed warmups leave the first search free to retry.
 - Fixed Gemini transport retries, gave document attempts a longer timeout and single-shot fallback, and added sanitized diagnostics.
 - PR #14 review fix 5. Logged unexpected exception types and code locations while keeping the existing response and excluding request and provider details.

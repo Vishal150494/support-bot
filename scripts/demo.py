@@ -1,6 +1,5 @@
 """Run the support bot in the terminal."""
 
-import re
 import sys
 from itertools import groupby
 from urllib.parse import urlsplit
@@ -13,9 +12,7 @@ from src.retrieval.default import search
 def format_answer(answer: Answer) -> str:
     sources = {}
     parts = [answer.message] if answer.message else []
-
-    def references(segment):
-        numbers = set()
+    for segment in answer.segments:
         for citation in segment.citations:
             try:
                 address = urlsplit(citation.url)
@@ -23,32 +20,20 @@ def format_answer(answer: Answer) -> str:
                 continue
             if address.scheme not in ("http", "https") or not address.netloc:
                 continue
-            number, _ = sources.setdefault(citation.url, (len(sources) + 1, citation.title))
-            numbers.add(number)
-        return tuple(sorted(numbers))
-
-    def cite(numbers):
-        return "".join(f" [{number}]" for number in numbers)
+            sources.setdefault(citation.url, citation.title)
 
     for kind, group in groupby(answer.segments, key=lambda segment: segment.kind):
+        texts = [segment.text for segment in group]
         if kind != "text":
             lines = []
-            for index, segment in enumerate(group, 1):
+            for index, text in enumerate(texts, 1):
                 marker = f"{index}." if kind == "step" else "-"
-                lines.append(f"{marker} {segment.text}{cite(references(segment))}")
+                lines.append(f"{marker} {text}")
             parts.append("\n".join(lines))
-            continue
-        sentences = []
-        for segment in group:
-            numbers = references(segment)
-            sentences.extend((sentence, numbers) for sentence in re.split(r"(?<=[.!?])\s+", segment.text))
-        for start in range(0, len(sentences), 3):
-            pieces = []
-            for numbers, run in groupby(sentences[start:start + 3], key=lambda item: item[1]):
-                pieces.append(" ".join(sentence for sentence, _ in run) + cite(numbers))
-            parts.append(" ".join(pieces))
+        else:
+            parts.extend(" ".join(texts[start:start + 3]) for start in range(0, len(texts), 3))
     if sources:
-        parts.append("Sources\n" + "\n".join(f"[{n}] {title} — {url}" for url, (n, title) in sources.items()))
+        parts.append("Sources\n" + "\n".join(f"{title} — {url}" for url, title in sources.items()))
     return "\n\n".join(parts)
 
 

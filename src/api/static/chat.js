@@ -6,9 +6,9 @@ const messages = document.querySelector("#messages");
 const status = document.querySelector("#status");
 let latestAnswerId = null;
 let busy = false;
-let answerNumber = 0;
 
 const formats = {pdf: "PDF", docx: "Word", pptx: "PowerPoint", xlsx: "Excel", csv: "CSV", md: "markdown"};
+const publishers = new Map([["zerodha", "Zerodha"], ["amfi", "AMFI"], ["sebi", "SEBI"]]);
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -28,7 +28,8 @@ function source(citation) {
   try {
     const url = new URL(citation.url);
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-    const link = element("a", citation.title);
+    const publisher = publishers.get(citation.source_domain) || citation.source_domain;
+    const link = element("a", publisher ? publisher + " · " + citation.title : citation.title);
     link.href = url.href;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -40,67 +41,40 @@ function source(citation) {
 
 function showAnswer(answer) {
   latestAnswerId = answer.answer_id;
-  const sourcePrefix = "answer-" + (++answerNumber) + "-source-";
   const node = message("assistant");
   if (answer.message) node.append(element("p", answer.message));
   const sources = new Map();
-  const groups = [];
+  let previousKind, group, count;
   for (const segment of answer.segments) {
-    const numbers = new Set();
     for (const citation of segment.citations) {
       const link = source(citation);
-      if (!link) continue;
-      if (!sources.has(link.href)) sources.set(link.href, {number: sources.size + 1, link});
-      numbers.add(sources.get(link.href).number);
+      if (link && !sources.has(link.href)) sources.set(link.href, link);
     }
     const kind = segment.kind || "text";
-    if (groups.at(-1)?.kind !== kind) groups.push({kind, segments: []});
-    groups.at(-1).segments.push({text: segment.text, numbers: [...numbers].sort((a, b) => a - b)});
-  }
-
-  function references(target, numbers) {
-    for (const number of numbers) {
-      const anchor = element("a", "[" + number + "]");
-      anchor.href = "#" + sourcePrefix + number;
-      target.append(" ", anchor);
+    if (previousKind !== kind || (kind === "text" && count === 3)) {
+      group = element(kind === "text" ? "p" : kind === "step" ? "ol" : "ul");
+      node.append(group);
+      count = 0;
     }
-  }
-
-  for (const group of groups) {
-    if (group.kind !== "text") {
-      const list = element(group.kind === "step" ? "ol" : "ul");
-      for (const segment of group.segments) {
-        const item = element("li", segment.text);
-        references(item, segment.numbers);
-        list.append(item);
-      }
-      node.append(list);
-      continue;
+    if (kind === "text") {
+      group.textContent += (count ? " " : "") + segment.text;
+    } else {
+      group.append(element("li", segment.text));
     }
-    const sentences = group.segments.flatMap(segment =>
-      segment.text.split(/(?<=[.!?])\s+/).map(text => ({text, numbers: segment.numbers}))
-    );
-    for (let start = 0; start < sentences.length; start += 3) {
-      const para = element("p");
-      const part = sentences.slice(start, start + 3);
-      part.forEach((sentence, index) => {
-        if (index) para.append(" ");
-        para.append(sentence.text);
-        if (sentence.numbers.join() !== part[index + 1]?.numbers.join()) references(para, sentence.numbers);
-      });
-      node.append(para);
-    }
+    count++;
+    previousKind = kind;
   }
   if (sources.size) {
-    node.append(element("p", "Sources"));
-    const list = element("ol", undefined, "sources");
-    for (const {number, link} of sources.values()) {
+    const section = element("div", undefined, "sources");
+    section.append(element("p", "Sources"));
+    const links = element("ul");
+    for (const link of sources.values()) {
       const item = element("li");
-      item.id = sourcePrefix + number;
       item.append(link);
-      list.append(item);
+      links.append(item);
     }
-    node.append(list);
+    section.append(links);
+    node.append(section);
   }
 }
 
