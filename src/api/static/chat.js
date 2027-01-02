@@ -3,9 +3,10 @@
 const form = document.querySelector("#composer");
 const question = document.querySelector("#question");
 const messages = document.querySelector("#messages");
+const intro = document.querySelector("#intro");
 const sendButton = form.querySelector("button");
 let latestAnswerId = null;
-let busy = false;
+let pending = null;
 
 const formats = {pdf: "PDF", docx: "Word", pptx: "PowerPoint", xlsx: "Excel", csv: "CSV", md: "markdown"};
 const publishers = new Map([["zerodha", "Zerodha"], ["amfi", "AMFI"], ["sebi", "SEBI"]]);
@@ -18,7 +19,7 @@ function element(tag, value, className) {
 }
 
 function message(style) {
-  document.querySelector("#intro").hidden = true;
+  intro.hidden = true;
   const node = element("article", undefined, "message " + style);
   messages.append(node);
   return node;
@@ -64,6 +65,28 @@ function showAnswer(answer) {
     count++;
     previousKind = kind;
   }
+  const parts = Array.from(node.children, block => {
+    if (block.tagName === "OL" || block.tagName === "UL") {
+      return Array.from(block.children, (item, index) =>
+        (block.tagName === "OL" ? (index + 1) + "." : "-") + " " + item.textContent
+      ).join("\n");
+    }
+    return block.textContent;
+  });
+  if (sources.size) {
+    parts.push("Sources\n" + Array.from(sources.values(), link => link.textContent + " — " + link.href).join("\n"));
+  }
+  const copy = element("button", "Copy", "copy");
+  copy.type = "button";
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(parts.join("\n\n"));
+      copy.textContent = "Copied";
+    } catch {
+      copy.textContent = "Couldn't copy";
+    }
+  });
+  node.append(copy);
   if (sources.size) {
     const section = element("div", undefined, "sources");
     section.append(element("p", "Sources"));
@@ -108,16 +131,36 @@ function showError(text, detail = "The request failed. Please try again.") {
   putBack(text);
 }
 
+function finish(request) {
+  pending = null;
+  request.waiting.remove();
+  sendButton.type = "submit";
+  sendButton.textContent = "Send";
+}
+
+function cancelRequest() {
+  const request = pending;
+  if (request) {
+    request.controller.abort();
+    finish(request);
+  }
+  return request;
+}
+
 async function send(text, waiting) {
-  busy = true;
-  sendButton.disabled = true;
+  const request = {text, waiting, controller: new AbortController()};
+  pending = request;
+  sendButton.type = "button";
+  sendButton.textContent = "Stop";
   try {
     const response = await fetch("/api/ask", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({question: text, previous_answer_id: latestAnswerId})
+      body: JSON.stringify({question: text, previous_answer_id: latestAnswerId}),
+      signal: request.controller.signal
     });
     const result = await response.json();
+    if (pending !== request) return;
     if (!response.ok) {
       showError(text, result.message || undefined);
     } else if (result.kind === "document") {
@@ -126,19 +169,19 @@ async function send(text, waiting) {
       showAnswer(result);
     }
   } catch {
-    showError(text);
+    if (pending === request) showError(text);
   } finally {
-    busy = false;
-    waiting.remove();
-    sendButton.disabled = false;
-    messages.lastElementChild?.scrollIntoView({block: "nearest"});
+    if (pending === request) {
+      finish(request);
+      messages.lastElementChild?.scrollIntoView({block: "nearest"});
+    }
   }
 }
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   const text = question.value.trim();
-  if (!text || busy) return;
+  if (!text || pending) return;
   const sent = message("user");
   const waiting = element("p", "Working on it. Files can take up to two minutes.", "status");
   waiting.setAttribute("role", "status");
@@ -156,5 +199,25 @@ question.addEventListener("keydown", (event) => {
     return;
   }
   event.preventDefault();
-  if (!busy) form.requestSubmit();
+  if (!pending) form.requestSubmit();
+});
+
+sendButton.addEventListener("click", (event) => {
+  if (!pending) return;
+  event.preventDefault();
+  const request = cancelRequest();
+  message("assistant").append(element("p", "Stopped."));
+  putBack(request.text);
+  question.focus({preventScroll: true});
+  messages.lastElementChild?.scrollIntoView({block: "nearest"});
+});
+
+document.querySelector("#new-chat").addEventListener("click", () => {
+  cancelRequest();
+  latestAnswerId = null;
+  messages.replaceChildren();
+  intro.hidden = false;
+  question.value = "";
+  resizeQuestion();
+  question.focus({preventScroll: true});
 });
