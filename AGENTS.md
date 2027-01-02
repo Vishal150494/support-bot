@@ -25,6 +25,9 @@ regulatory FAQs from Zerodha, AMFI and SEBI documents, cites its sources, and re
 4. Move to the next stage's branch as described in `docs/PLAN.md`. Don't wait for a merge. Invent no branch names.
 5. At the start of the next stage, check the previous pull request with `gh pr checks` and fix any failure first.
 
+## Commits
+End every commit message with a blank line and then `Co-authored-by: Codex <noreply@openai.com>`.
+
 ## Protected files
 Never edit `.github/`, `.codex/`, `scripts/ci/`, `tests/acceptance/`, `eval/questions.json`, `docs/PLAN.md` or this
 file. They are the independent check on your work, so passing by changing them proves nothing. If one looks wrong,

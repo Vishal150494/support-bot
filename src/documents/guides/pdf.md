@@ -15,5 +15,6 @@ For official documentation: something to read, print or hand to someone who neve
 - Space separates the parts. No line, bar, box or icon under or beside a title or heading.
 - Thin horizontal lines only inside tables and above the footer, where they separate information.
 - A heading never ends a page, and a table repeats its header on the next page.
-- Citations are small numbers that lead to one source list at the end. No web address is printed.
+- No citation marks in the text. One source list at the end names each source once, as a link. No web address is
+  printed.
 - Footer: the notice and the page number.

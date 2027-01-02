@@ -187,9 +187,9 @@ def test_every_format_keeps_text_table_rupee_sign_and_sources(format):
     table = {"columns": ["Order", "Charge"], "rows": [{"cells": ["Blue", "₹20"], "chunk_ids": ["c1"]}]}
     document, _, _ = write([written(table=table)], format=format)
     text = re.sub(r"\s+", " ", text_of(export(document, format), format))
-    expected = ["Blue", "₹20", "https://example.test/c1"]
+    expected = ["Blue", "₹20"]
     if format != "csv":
-        expected += ["Validity", "expires after 90 days", "https://example.test/c2"]
+        expected += ["Validity", "expires after 90 days", "https://example.test/c1", "https://example.test/c2"]
     for part in expected:
         assert part in text, part
     assert QUESTION not in text and "Give me that as a file" not in text
@@ -204,8 +204,7 @@ def test_csv_holds_only_the_table_ready_for_calculation():
 
     document, _, _ = write([written(table=RATES)], format="csv")
     rows = list(csv.reader(io.StringIO(export(document, "csv").decode("utf-8-sig"))))
-    assert rows[0] == ["Order", "Rate (%)", "Source"]
-    assert [row[:2] for row in rows[1:]] == [["Blue", "0.025"], ["Green", "15"]]
+    assert rows == [["Order", "Rate (%)"], ["Blue", "0.025"], ["Green", "15"]]
 
 
 def test_csv_without_a_table_still_has_the_text():
@@ -213,7 +212,7 @@ def test_csv_without_a_table_still_has_the_text():
 
     document, _, _ = write([written()], format="csv")
     text = export(document, "csv").decode("utf-8-sig")
-    assert "expires after 90 days" in text and "https://example.test/c2" in text
+    assert "expires after 90 days" in text and "http" not in text
 
 
 def test_excel_numbers_are_numbers():
@@ -298,16 +297,18 @@ def test_many_labelled_options_fall_back_to_a_list():
     assert all(label in text for label in labels)
 
 
-def test_pdf_citations_are_never_split_across_lines():
+@pytest.mark.parametrize("format", FORMATS)
+def test_files_have_no_citation_marks_and_name_each_source_once(format):
     from src.documents.export import export
 
-    reply = written()
-    reply["sections"][0]["paragraphs"] = [
-        {"text": "An order waits. " * 5 + "i" * n, "chunk_ids": ["c2"]} for n in range(1, 60)]
-    document, _, _ = write([reply])
-    with pdfplumber.open(io.BytesIO(export(document, "pdf"))) as pdf:
-        lines = [line["text"] for page in pdf.pages for line in page.extract_text_lines()]
-    assert not [line for line in lines if line.count("[") != line.count("]")]
+    reply = written(table=RATES)
+    reply["sections"][0]["paragraphs"] *= 3
+    document, _, _ = write([reply], format=format)
+    text = text_of(export(document, format), format)
+    assert not re.search(r"\\?\[\d+\\?\]", text)
+    assert "Table source" not in text
+    if format != "csv":
+        assert text.count("Blue order expiry") == 1
 
 
 def test_pdf_title_has_no_line_under_it():
@@ -397,7 +398,7 @@ def test_office_files_link_sources_without_printing_addresses(format):
         visible = " ".join(p.text for p in docx.Document(data).paragraphs)
     else:
         visible = " ".join(s.text_frame.text for page in pptx.Presentation(data).slides for s in page.shapes if s.has_text_frame)
-    assert "http" not in visible and "Blue order expiry" in visible and "[1]" in visible
+    assert "http" not in visible and "Blue order expiry" in visible
 
 
 def test_presentation_slides_have_titles_and_are_not_crowded():
@@ -448,3 +449,94 @@ def test_markdown_does_not_pass_html_through():
 
     document, _, _ = write([written(text="<img src=x onerror=alert(1)>")], format="md")
     assert b"<img" not in export(document, "md")
+
+
+def write_request(request, replies, *, format, previous=None):
+    from src.documents.writer import write_document
+    from src.generation.answer import answer_question
+
+    first = answer_question(QUESTION, llm=FakeLLM([previous or answered()]), search=search_returning(CHUNKS))
+    llm = FakeLLM(replies)
+    document = write_document(request, format=format, question=QUESTION, answer=first, llm=llm,
+                              search=search_returning(CHUNKS))
+    return document, llm
+
+
+def csv_rows(document):
+    from src.documents.export import export
+
+    return list(csv.reader(io.StringIO(export(document, "csv").decode("utf-8-sig"))))
+
+
+THREE_RATES = {"columns": ["Order", "Rate (%)"], "rows": [
+    {"cells": ["Blue", "1"], "chunk_ids": ["c1"]}, {"cells": ["Green", "2"], "chunk_ids": ["c1"]},
+    {"cells": ["Red", "3"], "chunk_ids": ["c2"]}]}
+
+
+@pytest.mark.parametrize("request_text", [
+    "Give me that as a CSV with the sources", "Create a CSV and include the source links"])
+def test_csv_names_each_source_once_when_asked(request_text):
+    document, _ = write_request(request_text, [written(table=THREE_RATES)], format="csv")
+    rows = csv_rows(document)
+    assert rows[0][-1] == "Source"
+    assert [row[-1] for row in rows[1:]] == ["https://example.test/c1", "", "https://example.test/c2"]
+
+
+@pytest.mark.parametrize("request_text", [
+    "Create a CSV", "Create a CSV without sources", "Make a CSV, no source links please",
+    "Create a CSV about my source of income"])
+def test_csv_holds_data_only_unless_sources_are_asked_for(request_text):
+    document, _ = write_request(request_text, [written(table=THREE_RATES)], format="csv")
+    assert csv_rows(document)[0] == ["Order", "Rate (%)"]
+
+
+def test_excel_lists_sources_on_their_own_sheet():
+    from src.documents.export import export
+
+    document, _, _ = write([written(table=THREE_RATES)], format="xlsx")
+    book = openpyxl.load_workbook(io.BytesIO(export(document, "xlsx")))
+    assert book.sheetnames[-1] == "Sources"
+    for sheet in book.worksheets[:-1]:
+        assert "http" not in " ".join(str(v) for row in sheet.iter_rows(values_only=True) for v in row if v)
+    listed = " ".join(str(v) for row in book["Sources"].iter_rows(values_only=True) for v in row if v)
+    assert listed.count("https://example.test/c1") == 1 and listed.count("https://example.test/c2") == 1
+
+
+@pytest.mark.parametrize("format", FORMATS)
+def test_text_that_only_repeats_its_label_and_heading_is_dropped(format):
+    from src.documents.export import export
+
+    reply = written()
+    reply["sections"][0]["heading"] = "Frequency options"
+    reply["sections"][0]["paragraphs"] = [
+        {"text": f"{name} frequency option", "kind": "bullet", "label": name, "chunk_ids": ["c2"]}
+        for name in ("Weekly", "Monthly")]
+    reply["sections"][0]["paragraphs"].append(
+        {"text": "Runs on the first trading day.", "kind": "bullet", "label": "Quarterly", "chunk_ids": ["c2"]})
+    document, _, _ = write([reply], format=format)
+    text = text_of(export(document, format), format)
+    assert "Weekly" in text and "Monthly" in text and "Quarterly" in text
+    assert "frequency option." not in text and "Weekly frequency option" not in text
+    assert "Monthly frequency option" not in text and "Runs on the first trading day." in text
+
+
+CHARGED = answered("Tax on an exercised option is 0.15% of the intrinsic value.")
+LOSES_BASIS = written(table={"columns": ["Order", "Rate (%)"], "rows": [
+    {"cells": ["Exercised", "0.15"], "chunk_ids": ["c2"]}]}, text="Options are taxed.")
+KEEPS_BASIS = written(table={"columns": ["Order", "Rate (%)", "Charged on"], "rows": [
+    {"cells": ["Exercised", "0.15", "Intrinsic value"], "chunk_ids": ["c2"]}]}, text="Options are taxed.")
+
+
+@pytest.mark.parametrize("format", ["csv", "xlsx"])
+def test_figures_keep_what_they_are_a_percentage_of(format):
+    document, llm = write_request("Put that in a file", [LOSES_BASIS, KEEPS_BASIS], format=format, previous=CHARGED)
+    assert [c["model"] for c in llm.calls] == [STRONG, SMALL]
+    assert "intrinsic" in llm.calls[1]["prompt"]
+    assert document.sections[0].table.rows[0].cells[-1] == "Intrinsic value"
+
+
+def test_a_file_that_still_loses_the_basis_is_not_delivered():
+    from src.generation.llm import LLMError
+
+    with pytest.raises(LLMError):
+        write_request("Put that in a file", [LOSES_BASIS, LOSES_BASIS], format="csv", previous=CHARGED)

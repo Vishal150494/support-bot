@@ -192,12 +192,18 @@ document. It may add closely related facts from the same sources, but it doesn't
 6. `src/documents/export.py`: `export(document, format) -> bytes`. Follow the "Design" part of each guide. **Vishal has
    approved the look.** Adapt `docs/design/reference_export.py`, and compare your output with the samples beside it.
    - Every format shows labels, for example "Stock SIP: Set up on Kite."
-   - PDF, Word, PowerPoint and Markdown: numbered citations such as [1] in the text, and one numbered source list at the
-     end with the article title as a link. Raw web addresses are never printed in a PDF, Word or PowerPoint file.
+   - PDF, Word, PowerPoint and Markdown: no citation marks in the text or under tables. One source list at the end
+     names each source once, with the article title as a link. Raw web addresses are never printed in a PDF, Word or
+     PowerPoint file. This replaces the citation marks in the design samples.
    - PDF fonts: IBM Plex Sans, with DejaVu Sans for missing characters.
-   - CSV: only the tables, with the columns first and a "Source" column last. Without a table, one row per paragraph.
+   - CSV: only the tables, columns first. Without a table, one row per paragraph. No source addresses, unless the
+     request asks for sources: then a last "Source" column names each address once, on the first row that uses it.
      UTF-8 with a byte order mark.
-   - Excel: one sheet per table with real numbers, and a "Notes" sheet for the text.
+   - Excel: one sheet per table with real numbers, a "Notes" sheet for the text, and a last "Sources" sheet.
+   - A paragraph whose text only repeats words of its label and section heading is filler: show the label as a plain
+     item instead.
+   - CSV and Excel: when the previous answer says what a rate is a percentage of ("0.15% of the premium"), the file
+     must keep that word. If it is missing, ask the small model once more, then raise `LLMError`.
    - CSV and Excel text must not run as a formula. Put an apostrophe in front, except for plain numbers.
    - Markdown: escape HTML from the model.
 
@@ -235,10 +241,27 @@ cut-off, overlapping or crowded text.
    hash, and delete counters after two days. Trust a forwarded address only from a configured proxy.
 7. Save answers by normalised question (case and spacing). Reuse them until the index changes. Don't save errors.
 8. The page is a chat. **Answers have no download buttons:** a file is made only when the user asks for one. One line in
-   the introduction says that they can. The page sends the latest `answer_id` with the next message, and shows sources
-   as links, a waiting state, and a note not to enter personal details. Plain HTML, CSS and JavaScript in separate
-   files. Insert all text with `textContent`, and allow only `http` and `https` links. Send `Content-Security-Policy:
-   default-src 'self'` and `X-Content-Type-Options: nosniff`.
+   the introduction says that they can. The page sends the latest `answer_id` with the next message, and a note asks
+   not to enter personal details. Plain HTML, CSS and JavaScript in separate files. Insert all text with `textContent`,
+   and allow only `http` and `https` links. Send `Content-Security-Policy: default-src 'self'` and
+   `X-Content-Type-Options: nosniff`.
+   - **Sources:** no numbers in the text. Each answer ends with a thin divider, the word "Sources", and one small
+     linked label per source (publisher and title), each source once.
+   - **Typing:** Enter sends and Shift+Enter adds a line. Enter does nothing while an input method is composing, and
+     adds a line on touch screens. A hint says so. The question box stays at the bottom of the window.
+   - **Focus:** the box shows focus with a darker border, not a thick outline. Buttons and links keep a visible
+     keyboard focus. The cursor stays in the box after sending.
+   - **Waiting:** a new message scrolls into view at once, with "Working on it. Files can take up to two minutes."
+     under it. A Stop button stops waiting and ignores the late reply. The server still finishes, and it still counts
+     against the daily limit.
+   - **Failure or Stop:** the question goes back into the box if the box is empty.
+   - **Copy:** each answer has a Copy button that copies its text and its sources with their addresses.
+   - **New chat:** clears the screen, the saved chat and the previous answer.
+   - **Refresh:** the chat survives a page refresh in `sessionStorage`, never `localStorage`, so closing the tab
+     removes it. Keep at most 50 entries. Treat stored data as untrusted and render it through the same functions. A
+     storage error must not break the chat.
+   - **Expired answer:** if the server no longer knows the previous answer (404), say "That earlier answer has expired.
+     Ask the question again." and forget its `answer_id`.
 
 **Check:** acceptance tests, then run the app and try one question and its PDF in a browser if one is available.
 
