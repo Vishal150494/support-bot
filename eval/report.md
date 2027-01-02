@@ -19,11 +19,21 @@ For round 2, the locked installation succeeded in a fresh source folder. The pre
 
 Hybrid is the shared default because it scored higher at rank 5. Vector missed `q01` (account-opening documents) and `q23` (adding a nominee). Hybrid missed `q27` (the meaning of expense ratio).
 
+## Round 2 live answers before the readability changes
+
+Rescored the saved `data/eval/answers-round2.json` with the original trial responses and the current chunk metadata. **29 of 30 answers cited an expected source** and **10 of 10 refusals had the expected reason**. Questions `q01` and `q22` now count because an alternate URL on a cited chunk is in the expected list. The review found that `q26` cites valid sources outside that question's expected list, so it remains the only automatic miss.
+
+```sh
+poetry run python -m eval.run_answers --report-only --output data/eval/answers-round2.json
+```
+
+The saved checkpoint was unchanged. This score measures the answers generated before item 3, the answer-readability changes. The report-only command makes no Gemini requests.
+
 ## Round 2 export and browser checks
 
 Rendered the guide with steps, options, and key figures and the rates table with long cells as PDF, Word, and PowerPoint. Inspected all three PDF pages, three Word pages, and twelve PowerPoint slides. LibreOffice rendered the Office files, and Poppler rasterized every page. The Word table repeated its header and continued one long row across the page break. No clipped or overlapping text was observed. Compared title hierarchy and styling with the approved sample PDF and presentation. Samples are in local `data/samples/`.
 
-In a browser using fakes, a SIP question displayed a cited answer. A typed PDF request produced a downloadable file with the answer and its linked source. Round 2 live Gemini checks are assigned to Vishal.
+In a browser using fakes, a SIP question displayed a cited answer. A typed PDF request produced a downloadable file with the answer and its linked source. Live verification after the timeout and readability fixes is assigned to Vishal.
 
 ## Retrieval before round 2
 

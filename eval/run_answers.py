@@ -5,7 +5,7 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from eval.run_retrieval import source_key
+from eval.run_retrieval import chunk_source_keys, source_key
 from src.generation.answer import answer_question
 from src.generation.llm import GeminiLLM, LLMError, QuotaExceeded
 from src.retrieval.default import search
@@ -32,7 +32,8 @@ def run(questions: list[dict], output: Path, *, llm, search) -> dict:
     return results
 
 
-def report(questions: list[dict], results: dict) -> None:
+def report(questions: list[dict], results: dict, *, chunks=()) -> None:
+    sources = {chunk["chunk_id"]: chunk_source_keys(chunk) for chunk in chunks}
     answers = refusals = correct_answers = correct_refusals = 0
     for question in questions:
         expected = question["expected"]
@@ -41,11 +42,11 @@ def report(questions: list[dict], results: dict) -> None:
         reason = result.get("refusal_reason")
         if expected == "answer":
             answers += 1
-            cited = {
-                source_key(citation["url"])
-                for segment in result.get("segments", [])
-                for citation in segment["citations"]
-            }
+            cited = set()
+            for segment in result.get("segments", []):
+                for citation in segment["citations"]:
+                    cited.add(source_key(citation["url"]))
+                    cited.update(sources.get(citation.get("chunk_id"), ()))
             correct = status == "answered" and bool(cited.intersection(question["sources"]))
             correct_answers += correct
         else:
@@ -62,11 +63,19 @@ def report(questions: list[dict], results: dict) -> None:
 
 
 def main() -> None:
+    from src.ingestion.chunk import OUTPUT_FILE
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("data/eval/answers.json"))
+    parser.add_argument("--report-only", action="store_true", help="score the saved results without model calls")
     args = parser.parse_args()
     questions = json.loads(Path(__file__).with_name("questions.json").read_text(encoding="utf-8"))
-    report(questions, run(questions, args.output, llm=GeminiLLM(attempts=1), search=search))
+    if args.report_only:
+        results = json.loads(args.output.read_text(encoding="utf-8"))
+    else:
+        results = run(questions, args.output, llm=GeminiLLM(attempts=1), search=search)
+    with OUTPUT_FILE.open(encoding="utf-8") as chunks:
+        report(questions, results, chunks=map(json.loads, chunks))
 
 
 if __name__ == "__main__":

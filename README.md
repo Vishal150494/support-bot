@@ -47,6 +47,8 @@ Hybrid search is the default. On the local evaluation set it retrieved an expect
 
 The earlier live answer run measured 26 of 30 answers with an expected source and 10 of 10 refusals with the expected reason. Those results predate the current search, answer context, and file changes. [Evaluation report](eval/report.md)
 
+The saved round-two run scored 29 of 30 answers with an expected source after counting alternate URLs, and 10 of 10 refusals with the expected reason. These answers were generated before the answer-readability changes. Question `q26` remains a miss because its valid sources are outside the expected list. [Evaluation report](eval/report.md)
+
 - The corpus is a snapshot. Broker procedures and regulatory sources can change.
 - Citations identify retrieved sources. Check consequential details against the linked source.
 - Download handles are tied to the visitor's cookie. Chat content, the answer cache, and files are held in memory and a server restart clears them. Model and visitor counters persist in SQLite.

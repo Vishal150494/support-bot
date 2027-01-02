@@ -15,14 +15,14 @@ def source_key(url: str) -> str:
     return segment[:-4] if segment.lower().endswith(".pdf") else segment
 
 
-def _source_keys(chunk: dict) -> set[str]:
+def chunk_source_keys(chunk: dict) -> set[str]:
     return {source_key(url) for url in (chunk["source_url"], *chunk.get("alternate_urls", []))}
 
 
 def missing_source_keys(questions, chunks) -> set[str]:
     expected = {key for question in questions for key in question["sources"]}
     for chunk in chunks:
-        expected.difference_update(_source_keys(chunk))
+        expected.difference_update(chunk_source_keys(chunk))
     return expected
 
 
@@ -34,7 +34,7 @@ def _ranks(questions, search, k: int) -> list[tuple[dict, int | None]]:
         sources = set(question["sources"])
         hits = search(question["question"], n_results=k)[:k] if k > 0 else []
         rank = next(
-            (i for i, hit in enumerate(hits, 1) if sources & _source_keys(hit)),
+            (i for i, hit in enumerate(hits, 1) if sources & chunk_source_keys(hit)),
             None,
         )
         ranks.append((question, rank))

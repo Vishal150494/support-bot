@@ -2,11 +2,11 @@
 
 **Status:** stage 9 code and local checks complete, live Gemini verification assigned to Vishal
 **Stage and branch:** 9, `report`
-**Next task:** rescore the saved round 2 answers using alternate URLs
+**Next task:** verify PR #14 CI after the live fixes, then await Vishal's live retest
 
 ## Needs Vishal
-- Run `poetry run python -m eval.run_answers --output data/eval/answers-round2.json` from the project root. Use the first ten answerable results for the Stage 5 check. Review all refusal reasons and any refused answerable questions for Stage 6.
-- Run `poetry run uvicorn src.api.main:create_default_app --factory --no-proxy-headers --no-access-log` from the project root and open `http://127.0.0.1:8000`. Ask “What is a SIP for beginners?” and ask for the answer as PDF, Word, PowerPoint, Excel, CSV, and Markdown in follow-up messages. Open each file for Stage 7. The question and its PDF also cover the Stage 8 live app check.
+- Run `poetry run python -m eval.run_answers --output data/eval/answers-after-live-fixes.json` from the project root for a fresh live score. Use the first ten answerable results for Stage 5. Review the refusal reasons and any refused answerable questions for Stage 6.
+- Restart with `poetry run uvicorn src.api.main:create_default_app --factory --no-proxy-headers --no-access-log` and open `http://127.0.0.1:8000`. Ask “What is a SIP for beginners?” and follow up with “I would like to have this response in a professional PDF”. Check the grouped citations and open the exported file. Request and inspect the other formats for Stage 7.
 - Compare the model-rate defaults in `src/api/settings.py` with the limits shown for your Gemini project in Google AI Studio.
 - Claude is handling the hosting comparison.
 
@@ -16,6 +16,8 @@ The revised chunks cover all 42 distinct keys in `eval/questions.json`, includin
 The page acceptance test rejects the capitalized word `Markdown` anywhere in the HTML and scripts, including an introductory sentence. The page uses lowercase `markdown` in the introduction and download label.
 
 ## Results
+- Rescored the saved round-two answers with alternate URLs. 29/30 answers and 10/10 refusals pass. `q26` remains the only automatic miss because its valid sources are not in the expected list. The answers were measured before the readability changes.
+- Local live-fix verification passed Ruff, the JavaScript syntax check, and all 213 tests. Pytest reported one AnyIO deprecation warning.
 - PR #14 review fixes passed Ruff and all 205 local tests. Pytest reported one AnyIO deprecation warning.
 - Round 2 local retrieval. Vector hit rates at 1, 3, and 5 were 24/30, 26/30, and 28/30. Hybrid scored 24/30, 28/30, and 29/30 and became the shared default. Vector missed `q01` and `q23`. Hybrid missed `q27`.
 - Before round 2, Vishal's `poetry run python -m eval.run_answers` results were verified from the 40 saved responses. 26 of 30 answers cited an expected source. All 10 refusals had the expected reason.
@@ -29,6 +31,7 @@ The page acceptance test rejects the capitalized word `Markdown` anywhere in the
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Added report-only scoring with alternate URLs and verified that the saved answers checkpoint stayed byte-for-byte unchanged.
 - Added paragraph and list rendering with numbered citations and one source list in the browser and terminal.
 - Loaded the embedding model from cache first and warmed it in the background for the real app. Failed warmups leave the first search free to retry.
 - Fixed Gemini transport retries, gave document attempts a longer timeout and single-shot fallback, and added sanitized diagnostics.
