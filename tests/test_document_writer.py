@@ -1,6 +1,8 @@
 import pytest
 
 from src.documents.writer import write_document
+from src.generation.answer import Answer, Segment
+from src.generation.llm import SMALL_MODEL, STRONG_MODEL, LLMError
 
 
 @pytest.mark.parametrize("question", ["Brokerage charges", "GTT order"])
@@ -37,3 +39,57 @@ def test_short_question_only_matches_entire_title_or_heading(question):
     assert overview.table.columns == [question]
     assert overview.table.rows[0].cells == [fact]
     assert details.paragraphs[0].text == request
+
+
+def test_a_label_with_no_additional_facts_is_shown_plainly():
+    reply = _table_reply(["0.15", "0.10"])
+    result, _ = _write_rates("pdf", [reply])
+    paragraph = result.sections[0].paragraphs[0]
+    assert (paragraph.text, paragraph.kind, paragraph.label) == ("Weekly", "text", "")
+
+
+@pytest.mark.parametrize("corrected", [True, False])
+def test_csv_checks_the_exported_cells_for_both_percentage_bases(corrected):
+    first = _table_reply(["0.15 (intrinsic value)", "0.10"])
+    second = _table_reply(["0.15 (intrinsic value)", "0.10 (premium)"]) if corrected else first
+    calls = []
+    if corrected:
+        result, _ = _write_rates("csv", [first, second], calls)
+        assert result.sections[0].table.rows[1].cells[0] == "0.10 (premium)"
+    else:
+        with pytest.raises(LLMError):
+            _write_rates("csv", [first, second], calls)
+    assert [call["model"] for call in calls] == [STRONG_MODEL, SMALL_MODEL]
+    assert calls[1]["prompt"].split("</document_request>")[-1].find("premium") >= 0
+
+
+def _table_reply(values):
+    return {
+        "answerable": True, "refusal_reason": "none", "title": "Billing options",
+        "sections": [{
+            "heading": "Frequency options",
+            "paragraphs": [
+                {"text": "Weekly frequency option.", "label": "Weekly", "kind": "bullet", "chunk_ids": ["c1"]},
+                {"text": "This note mentions the premium.", "chunk_ids": ["c1"]},
+            ],
+            "table": {"columns": ["Rate (%)"], "rows": [{"cells": [value], "chunk_ids": ["c1"]} for value in values]},
+        }],
+    }
+
+
+def _write_rates(format, replies, calls=None):
+    calls = [] if calls is None else calls
+    previous = Answer("answered", None, "", [Segment("Use 0.15% of intrinsic value and 0.10% of the premium.", [])])
+
+    class Model:
+        def generate_json(self, **kwargs):
+            calls.append(kwargs)
+            return replies[len(calls) - 1]
+
+    return write_document(
+        "Put that in a file", format=format, question="What are the rates?", answer=previous, llm=Model(),
+        search=lambda query, n_results: [{
+            "chunk_id": "c1", "title": "Rates", "text": previous.segments[0].text,
+            "source_url": "https://example.test/rates", "source_domain": "zerodha",
+        }],
+    ), calls

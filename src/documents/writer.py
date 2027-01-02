@@ -38,6 +38,11 @@ _NO_SOURCES = re.compile(
     rf"\b(?:no|without|omit|exclude|do not include|don't include)\s+(?:any\s+|the\s+)?{_SOURCE_TERMS}\b",
     re.IGNORECASE,
 )
+_PERCENTAGE_BASIS = re.compile(
+    r"\d\s*(?:%|percent\b)\s+of\s+(?:(?:the|an?|your)\s+)?"
+    r"((?:(?!\s*\b(?:and|or|for|when|if|is|are)\b)[\w -])+)",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -113,6 +118,21 @@ def _normalized(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.replace("_", " ").casefold()))
 
 
+def _words(text: str) -> set[str]:
+    return {word.removesuffix("s") if len(word) > 3 else word for word in _normalized(text).split()}
+
+
+def _missing_bases(document: Document, previous: str, format: str) -> list[str]:
+    bases = dict.fromkeys(_normalized(match[1]) for match in _PERCENTAGE_BASIS.finditer(previous))
+    tables = [section.table for section in document.sections if section.table]
+    texts = [cell for table in tables for cells in [table.columns, *(row.cells for row in table.rows)] for cell in cells]
+    if format == "xlsx" or not tables:
+        texts.extend(section.heading for section in document.sections)
+        texts.extend(f"{p.label} {p.text}" for section in document.sections for p in section.paragraphs)
+    normalized = [f" {_normalized(value)} " for value in texts]
+    return [basis for basis in bases if basis and not any(f" {basis} " in text for text in normalized)]
+
+
 def write_document(request, *, format, question, answer, llm, search) -> Document:
     if answer is not None and answer.status == "refused":
         return _refuse(refusal_reason(False, answer.refusal_reason))
@@ -121,6 +141,7 @@ def write_document(request, *, format, question, answer, llm, search) -> Documen
     if not chunks:
         return _refuse()
     prompt = context_prompt(original, chunks)
+    previous = ""
     if answer is not None:
         previous = "\n".join(segment.text for segment in answer.segments)
         prompt += f"\n\n<previous_answer>{escape(previous)}</previous_answer>"
@@ -140,6 +161,23 @@ def write_document(request, *, format, question, answer, llm, search) -> Documen
     except LLMError:
         model = SMALL_MODEL
         payload = generate(model=model, **arguments)
+    document = _document_from_reply(payload, model=model, chunks=chunks, question=question, request=request,
+                                    format=format)
+    if format not in {"csv", "xlsx"} or document.status != "written":
+        return document
+    missing = _missing_bases(document, previous, format)
+    if not missing:
+        return document
+    arguments["prompt"] += "\n\nKeep the basis of each percentage in the exported data. Missing: " + ", ".join(missing)
+    payload = generate(model=SMALL_MODEL, **arguments)
+    document = _document_from_reply(payload, model=SMALL_MODEL, chunks=chunks, question=question, request=request,
+                                    format=format)
+    if _missing_bases(document, previous, format):
+        raise LLMError("The model omitted what the percentages apply to.")
+    return document
+
+
+def _document_from_reply(payload, *, model, chunks, question, request, format) -> Document:
     reply = validate_reply(DocumentReply, payload, model=model, kind="document")
     reason = refusal_reason(reply.answerable, reply.refusal_reason)
     if reason:
@@ -156,8 +194,13 @@ def write_document(request, *, format, question, answer, llm, search) -> Documen
         paragraphs = []
         for paragraph in section.paragraphs:
             citations = citations_for(paragraph.chunk_ids, available)
-            if paragraph.text.strip() and citations:
-                paragraphs.append(Paragraph(paragraph.text.strip(), citations, paragraph.kind, paragraph.label))
+            text = paragraph.text.strip()
+            if text and citations:
+                label = paragraph.label.strip().rstrip(":")
+                if label and _words(text) <= _words(f"{label} {section.heading}"):
+                    paragraphs.append(Paragraph(label, citations))
+                else:
+                    paragraphs.append(Paragraph(text, citations, paragraph.kind, paragraph.label))
         table = None
         if section.table and section.table.columns:
             rows = []
