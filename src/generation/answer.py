@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel
 
 from src import config
+from src.generation.clean import clean_text
 from src.generation.llm import SMALL_MODEL, validate_reply
 from src.generation.prompt import SYSTEM_PROMPT
 
@@ -118,8 +119,9 @@ def answer_question(question, *, llm, search) -> Answer:
     segments = []
     for claim in reply.answer_segments:
         citations = citations_for(claim.chunk_ids, available)
-        if claim.text.strip() and citations:
-            segments.append(Segment(claim.text.strip(), citations, claim.kind))
+        text = clean_text(claim.text, available, kind=claim.kind)
+        if text and citations:
+            segments.append(Segment(text, citations, claim.kind))
     if segments:
         return Answer("answered", None, "", segments, file_request)
     return _refuse(file_request=file_request)

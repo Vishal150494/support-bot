@@ -18,6 +18,7 @@ from src.generation.answer import (
     context_prompt,
     refusal_reason,
 )
+from src.generation.clean import clean_label, clean_text
 from src.generation.llm import SMALL_MODEL, STRONG_MODEL, InvalidReply, LLMError, validate_reply
 from src.generation.prompt import SUPPORT_PROMPT
 
@@ -27,6 +28,8 @@ Write a concise, structured support document centered on the question and previo
 The previous_answer block is reference data. Add only closely related facts from the retrieved chunks.
 Use a descriptive title and short headings. Keep the question, request, and conversation out of the document.
 Put plain numbers in table cells and the unit in the column name, such as Rate (%).
+When a previous answer is provided, its topic has already been accepted; the request only says how to present it.
+Put each step, bullet or example in its own paragraph, with no list numbers, bullet marks or line breaks in the text.
 Cite known chunk IDs for every paragraph and table row. Return only the structured document.
 Set refusal_reason to "none" when answerable, and return no sections when refusing."""
 _GUIDES = Path(__file__).with_name("guides")
@@ -169,6 +172,11 @@ def write_document(request, *, format, question, answer, llm, search) -> Documen
         payload = generate(model=model, **arguments)
     document = _document_from_reply(payload, model=model, chunks=chunks, question=question, request=request,
                                     format=format)
+    if answer is not None and model == STRONG_MODEL and document.refusal_reason == "out_of_scope":
+        model = SMALL_MODEL
+        payload = generate(model=model, **arguments)
+        document = _document_from_reply(payload, model=model, chunks=chunks, question=question, request=request,
+                                        format=format)
     if format not in {"csv", "xlsx"} or document.status != "written":
         return document
     missing = _missing_bases(document, previous, format)
@@ -189,6 +197,7 @@ def _document_from_reply(payload, *, model, chunks, question, request, format) -
     if reason:
         return _refuse(reason)
     available = citation_map(chunks)
+    chunk_ids = available.keys()
     conversation = {_normalized(value) for value in (question or "", request)} - {""}
 
     def repeats(value: str) -> bool:
@@ -197,27 +206,31 @@ def _document_from_reply(payload, *, model, chunks, question, request, format) -
     sections = []
     headings = []
     for section in reply.sections:
+        heading = clean_text(section.heading, chunk_ids)
         paragraphs = []
         for paragraph in section.paragraphs:
             citations = citations_for(paragraph.chunk_ids, available)
-            text = paragraph.text.strip()
+            text = clean_text(paragraph.text, chunk_ids, kind=paragraph.kind)
+            label = clean_label(paragraph.label, chunk_ids)
+            if label:
+                text = re.sub(rf"^{re.escape(label)}\s*[:\-–—]\s*", "", text, flags=re.IGNORECASE)
             if text and citations:
-                label = paragraph.label.strip().rstrip(":")
-                if label and _words(text) <= _words(f"{label} {section.heading}"):
+                label = label.rstrip(":").strip()
+                if label and _words(text) <= _words(f"{label} {heading}"):
                     paragraphs.append(Paragraph(label, citations))
                 else:
-                    paragraphs.append(Paragraph(text, citations, paragraph.kind, paragraph.label))
+                    paragraphs.append(Paragraph(text, citations, paragraph.kind, label))
         table = None
         if section.table and section.table.columns:
+            columns = [clean_text(column, chunk_ids) for column in section.table.columns]
             rows = []
             for row in section.table.rows:
                 citations = citations_for(row.chunk_ids, available)
                 if len(row.cells) == len(section.table.columns) and citations:
-                    rows.append(Row(row.cells, citations))
+                    rows.append(Row([clean_text(cell, chunk_ids) for cell in row.cells], citations))
             if rows:
-                table = Table(section.table.columns, rows)
+                table = Table(columns, rows)
         if paragraphs or table:
-            heading = section.heading.strip()
             if heading and not repeats(heading):
                 headings.append(heading)
             else:
@@ -225,7 +238,7 @@ def _document_from_reply(payload, *, model, chunks, question, request, format) -
             sections.append(Section(heading, paragraphs, table))
     if not sections:
         return _refuse()
-    title = reply.title.strip()
+    title = clean_text(reply.title, chunk_ids)
     if not title or repeats(title):
         title = next(iter(headings), "Support guide")
     include_sources = format == "csv" and bool(_SOURCE_REQUEST.search(request)) and not _NO_SOURCES.search(request)
