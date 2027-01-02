@@ -15,19 +15,28 @@ MANIFEST_PATH = PDF_DIR.parent / "pdf_manifest.jsonl"
 OUTPUT_DIR = PDF_DIR.parent / "parsed"
 
 
+def _outside_tables(char: dict, boxes: list[tuple]) -> bool:
+    x = (char["x0"] + char["x1"]) / 2
+    y = (char["top"] + char["bottom"]) / 2
+    return not any(left <= x < right and top <= y < bottom for left, top, right, bottom in boxes)
+
+
 def extract_text(pdf_path: Path) -> str:
-    """Return all page text + table content joined by double newline."""
+    """Extract prose outside detected tables and render each table as rows."""
     pages: list[str] = []
     with pdfplumber.open(pdf_path) as pdf:
         for page in pdf.pages:
             parts: list[str] = []
-            text = page.extract_text()
+            tables = page.find_tables()
+            boxes = [table.bbox for table in tables]
+            prose_page = page.filter(lambda char: _outside_tables(char, boxes)) if boxes else page
+            text = prose_page.extract_text()
             if text and text.strip():
                 parts.append(text.strip())
-            for table in page.extract_tables():
+            for table in tables:
                 rows = [
-                    " | ".join(str(cell or "").strip() for cell in row)
-                    for row in table
+                    " | ".join(" ".join((cell or "").split()) for cell in row)
+                    for row in table.extract()
                     if any(cell for cell in row)
                 ]
                 if rows:
@@ -72,7 +81,8 @@ def run() -> None:
                 "source_domain": "sebi",
                 "source_category": entry["source_category"],
                 "source_url": entry["source_url"],
-                "title": _title_from_filename(entry["filename"]),
+                "title": entry.get("title") or _title_from_filename(entry["filename"]),
+                "fetched_at": entry.get("fetched_at"),
                 "text": text,
             }
             out.write(json.dumps(record, ensure_ascii=False) + "\n")

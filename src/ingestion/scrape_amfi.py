@@ -8,12 +8,12 @@ Two base paths (verified live):
   Investor Centre   → /investor/become-mf-distributor?zoneName=
 """
 
-import json
-import time
 from pathlib import Path
 
 import requests
 from bs4 import BeautifulSoup
+
+from src.ingestion.scraping import fetch_time, robots_for, scrape_articles
 
 BASE_URL = "https://www.amfiindia.com"
 _KC = f"{BASE_URL}/investor/knowledge-center-info?zoneName="   # Knowledge Centre
@@ -59,12 +59,10 @@ def get_topic_urls() -> list[tuple[str, str, str]]:
 
 def scrape_topic(url: str, label: str, category: str) -> dict | None:
     """Fetch one topic page and return a raw record, or None on failure."""
-    try:
-        resp = requests.get(url, timeout=15)
-        resp.raise_for_status()
-    except requests.RequestException as e:
-        print(f"  SKIP {url}: {e}")
+    resp = requests.get(url, timeout=15)
+    if resp.status_code in (404, 410):
         return None
+    resp.raise_for_status()
 
     soup = BeautifulSoup(resp.text, "html.parser")
 
@@ -86,32 +84,20 @@ def scrape_topic(url: str, label: str, category: str) -> dict | None:
         "source_domain": "amfi",
         "source_category": category,
         "source_url": url,
+        "fetched_at": fetch_time(),
         "title": title,
         "text": text,
     }
 
 
 def run(limit: int | None = None) -> None:
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    output_path = OUTPUT_DIR / "articles.jsonl"
-
+    robots = robots_for(BASE_URL, REQUEST_DELAY)
     topics = get_topic_urls()
     if limit:
         topics = topics[:limit]
     print(f"Scraping {len(topics)} AMFI topic URLs")
 
-    written = 0
-    with output_path.open("w", encoding="utf-8") as f:
-        for i, (url, label, category) in enumerate(topics):
-            print(f"[{i+1}/{len(topics)}] {url}")
-            record = scrape_topic(url, label, category)
-            if record:
-                f.write(json.dumps(record, ensure_ascii=False) + "\n")
-                written += 1
-            if i < len(topics) - 1:
-                time.sleep(REQUEST_DELAY)
-
-    print(f"Done. {written}/{len(topics)} records written to {output_path}")
+    scrape_articles(topics, OUTPUT_DIR / "articles.jsonl", scrape_topic, robots, REQUEST_DELAY)
 
 
 if __name__ == "__main__":
