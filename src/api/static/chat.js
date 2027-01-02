@@ -174,6 +174,8 @@ function restoreChat() {
     history = saved.entries.slice(-historyLimit).filter(validEntry);
     if (validId(saved.latestAnswerId)) latestAnswerId = saved.latestAnswerId;
     history.forEach(renderEntry);
+    const last = history.at(-1);
+    if (last?.kind === "user") putBack(last.text);
     messages.lastElementChild?.scrollIntoView({block: "nearest"});
   } catch {
     // Unavailable storage or invalid JSON leaves an empty chat.
