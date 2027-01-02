@@ -23,6 +23,7 @@ SECRETS = {
     "Google API key": r"AIza[0-9A-Za-z_\-]{35}",
     "OpenAI, Anthropic or DeepSeek key": r"\bsk-[A-Za-z0-9_\-]{20,}",
     "GitHub token": r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})",
+    "Cloudflare token": r"\bcf[a-z]{2}_[A-Za-z0-9_\-]{30,}",
     "Private key": r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
     "Filled-in key setting": r"(?im)^\s*[A-Z_]*(?:API_KEY|SECRET|TOKEN)\s*=\s*[\"']?[A-Za-z0-9_\-]{20,}",
 }
