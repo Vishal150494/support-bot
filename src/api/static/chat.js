@@ -104,5 +104,7 @@ form.addEventListener("submit", (event) => {
   if (!text || busy) return;
   message("user").append(element("p", text));
   question.value = "";
-  send("/api/ask", {question: text, previous_answer_id: latestAnswerId}, "Looking up your question…");
+  const couldRequestFile = latestAnswerId || /\b(pdf|word|docx|powerpoint|pptx?|slides|presentation|excel|xlsx|csv|md|markdown|spreadsheet|file|document|artifact|download)\b/i.test(text);
+  const waiting = couldRequestFile ? "Preparing your file. This can take up to two minutes." : "Looking up your question…";
+  send("/api/ask", {question: text, previous_answer_id: latestAnswerId}, waiting);
 });

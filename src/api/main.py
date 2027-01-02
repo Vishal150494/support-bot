@@ -85,6 +85,11 @@ class LimitedLLM:
         self.limits.model(kwargs["model"])
         return self.llm.generate_json(**kwargs)
 
+    def generate_document_json(self, **kwargs):
+        if isinstance(self.llm, GeminiLLM):
+            return self.llm.generate_document_json(**kwargs, before_attempt=self.limits.model)
+        return self.generate_json(**kwargs)
+
 
 def create_app(*, llm, search, settings: Settings) -> FastAPI:
     state = ChatState()

@@ -6,10 +6,10 @@ from html import escape
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from src import config
-from src.generation.llm import SMALL_MODEL, LLMError
+from src.generation.llm import SMALL_MODEL, validate_reply
 from src.generation.prompt import SYSTEM_PROMPT
 
 REFUSAL_MESSAGES = {
@@ -104,10 +104,7 @@ def answer_question(question, *, llm, search) -> Answer:
         prompt=context_prompt(question, chunks),
         schema=AnswerReply.model_json_schema(),
     )
-    try:
-        reply = AnswerReply.model_validate(payload, strict=True)
-    except ValidationError:
-        raise LLMError("The model returned an invalid answer") from None
+    reply = validate_reply(AnswerReply, payload, model=SMALL_MODEL, kind="answer")
     file_request = None if reply.file_request == "none" else reply.file_request
     reason = refusal_reason(reply.answerable, reply.refusal_reason)
     if reason:

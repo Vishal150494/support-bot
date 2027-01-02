@@ -6,7 +6,7 @@ from html import escape
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from src.generation.answer import (
     REFUSAL_MESSAGES,
@@ -17,7 +17,7 @@ from src.generation.answer import (
     context_prompt,
     refusal_reason,
 )
-from src.generation.llm import SMALL_MODEL, STRONG_MODEL, LLMError, QuotaExceeded
+from src.generation.llm import SMALL_MODEL, STRONG_MODEL, InvalidReply, LLMError, validate_reply
 from src.generation.prompt import SUPPORT_PROMPT
 
 DOCUMENT_PROMPT = SUPPORT_PROMPT + """
@@ -121,14 +121,16 @@ def write_document(request, *, format, question, answer, llm, search) -> Documen
         "system": f"{DOCUMENT_PROMPT}\n\n{content}", "prompt": prompt,
         "schema": DocumentReply.model_json_schema(),
     }
+    generate = getattr(llm, "generate_document_json", llm.generate_json)
+    model = STRONG_MODEL
     try:
-        payload = llm.generate_json(model=STRONG_MODEL, **arguments)
-    except QuotaExceeded:
-        payload = llm.generate_json(model=SMALL_MODEL, **arguments)
-    try:
-        reply = DocumentReply.model_validate(payload, strict=True)
-    except ValidationError:
-        raise LLMError("The model returned an invalid document") from None
+        payload = generate(model=model, **arguments)
+    except InvalidReply:
+        raise
+    except LLMError:
+        model = SMALL_MODEL
+        payload = generate(model=model, **arguments)
+    reply = validate_reply(DocumentReply, payload, model=model, kind="document")
     reason = refusal_reason(reply.answerable, reply.refusal_reason)
     if reason:
         return _refuse(reason)
