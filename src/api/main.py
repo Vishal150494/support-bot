@@ -119,8 +119,10 @@ def create_app(*, llm, search, settings: Settings, backup=None, _warmup=None) ->
         state.expire()
         try:
             response = await call_next(request)
-        except PersonalLimit:
-            response = JSONResponse({"message": "You’ve reached your daily limit for this action."}, status_code=429)
+        except PersonalLimit as error:
+            response = JSONResponse({
+                "message": f"You’ve reached today’s limit for {error.action}. It resets at 5:30 AM IST.",
+            }, status_code=429)
         except ModelUnavailable:
             response = JSONResponse({"message": "The AI service is busy. Please try again in a few minutes."}, status_code=503)
         except (ServiceBusy, QuotaExceeded):
@@ -158,9 +160,15 @@ def create_app(*, llm, search, settings: Settings, backup=None, _warmup=None) ->
         return content
 
     def make_document(request: str, format: str, visitor: str, address: str, previous) -> dict:
-        limits.document(visitor, address)
+        count = limits.document(visitor, address)
         question, answer = previous if previous is not None else (None, None)
-        document = write_document(request, format=format, question=question, answer=answer, llm=model, search=search)
+        try:
+            document = write_document(
+                request, format=format, question=question, answer=answer, llm=model, search=search,
+            )
+        except (ModelUnavailable, QuotaExceeded, ServiceBusy):
+            limits.return_personal(count)
+            raise
         identifier = None
         if document.status == "written":
             identifier = state.put("document", visitor, (document.title, format, export(document, format)))
@@ -178,8 +186,12 @@ def create_app(*, llm, search, settings: Settings, backup=None, _warmup=None) ->
         format = requested_format(body.question)
         if format:
             return make_document(body.question, format, visitor, address, previous)
-        limits.question(visitor, address)
-        answer = state.answer(body.question, lambda: answer_question(body.question, llm=model, search=search))
+        count = limits.question(visitor, address)
+        try:
+            answer = state.answer(body.question, lambda: answer_question(body.question, llm=model, search=search))
+        except (ModelUnavailable, QuotaExceeded, ServiceBusy):
+            limits.return_personal(count)
+            raise
         if previous is not None and answer.file_request:
             return make_document(body.question, answer.file_request, visitor, address, previous)
         answer = replace(answer, file_request=None) if answer.file_request else answer

@@ -34,6 +34,7 @@ The page acceptance test rejects the capitalized word `Markdown` anywhere in the
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Added idempotent same-day counter refunds for unavailable or busy model requests and specific 429 reset messages. Focused acceptance passed (5), the new counter test and limits suite passed (3), Ruff passed, and full pytest reported 292 passed and 9 failures in unrelated acceptance coverage.
 - Added thread-safe model routing with per-model pauses, backup fallback, app credential wiring and pause settings. Focused backup/pause tests passed (12); Ruff passed; full pytest reported 287 passed and 13 failures in existing answer-cleaning and later-stage checks.
 - Added the Cloudflare structured-output client and `ModelUnavailable`. Backup acceptance passed (11); Ruff passed; full pytest reported 273 passed and 24 failures in existing answer-cleaning and later-stage acceptance coverage.
 - Recognized “including” and “includes” in source requests and kept explicit exclusions in force.

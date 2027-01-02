@@ -3,6 +3,7 @@
 import hmac
 import secrets
 import sqlite3
+import threading
 import time
 from contextlib import closing, contextmanager
 
@@ -13,11 +14,21 @@ _DAY = 86_400
 
 
 class PersonalLimit(Exception):
-    pass
+    def __init__(self, action):
+        super().__init__(action)
+        self.action = action
 
 
 class ServiceBusy(Exception):
     pass
+
+
+class _PersonalCount:
+    def __init__(self, day, counters):
+        self.day = day
+        self.counters = counters
+        self.returned = False
+        self.lock = threading.Lock()
 
 
 class Limits:
@@ -44,7 +55,7 @@ class Limits:
             db.execute("BEGIN IMMEDIATE")
             yield db
 
-    def _personal(self, limits) -> None:
+    def _personal(self, limits):
         day = int(time.time()) // _DAY
         with self._transaction() as db:
             db.execute("DELETE FROM caps WHERE day < ?", (day - 1,))
@@ -53,27 +64,41 @@ class Limits:
                     "SELECT count FROM caps WHERE bucket=? AND subject=? AND day=?", (bucket, subject, day)
                 ).fetchone()
                 if (counter[0] if counter else 0) >= limit:
-                    raise PersonalLimit
+                    raise PersonalLimit("files" if bucket.endswith("documents") else "questions")
                 db.execute(
                     "INSERT INTO caps VALUES (?, ?, ?, 1) "
                     "ON CONFLICT(bucket, subject, day) DO UPDATE SET count=count+1",
                     (bucket, subject, day),
                 )
+        return _PersonalCount(day, [(bucket, subject) for bucket, subject, _ in limits])
 
     def _address_digest(self, address: str) -> str:
         return hmac.digest(self.address_key, address.encode("utf-8"), "sha256").hex()
 
-    def question(self, visitor: str, address: str) -> None:
-        self._personal((
+    def question(self, visitor: str, address: str):
+        return self._personal((
             ("visitor_questions", visitor, self.settings.questions_per_visitor_per_day),
             ("address_questions", self._address_digest(address), self.settings.questions_per_address_per_day),
         ))
 
-    def document(self, visitor: str, address: str) -> None:
-        self._personal((
+    def document(self, visitor: str, address: str):
+        return self._personal((
             ("visitor_documents", visitor, self.settings.documents_per_visitor_per_day),
             ("address_documents", self._address_digest(address), self.settings.documents_per_address_per_day),
         ))
+
+    def return_personal(self, count: _PersonalCount) -> None:
+        with count.lock:
+            if count.returned:
+                return
+            with self._transaction() as db:
+                for bucket, subject in count.counters:
+                    db.execute(
+                        "UPDATE caps SET count=MAX(count - 1, 0) "
+                        "WHERE bucket=? AND subject=? AND day=?",
+                        (bucket, subject, count.day),
+                    )
+            count.returned = True
 
     def model(self, model: str) -> None:
         deadline = time.monotonic() + self.settings.max_wait_seconds
