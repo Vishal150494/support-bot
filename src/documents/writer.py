@@ -32,11 +32,13 @@ Set refusal_reason to "none" when answerable, and return no sections when refusi
 _GUIDES = Path(__file__).with_name("guides")
 _SOURCE_TERMS = r"(?:source(?:\s+(?:links?|addresses?))?|sources|links?|references?)"
 _SOURCE_REQUEST = re.compile(
-    rf"\b(?:with|include|add|show|list|cite|give me|provide)\s+(?:(?:the|all|article)\s+)*{_SOURCE_TERMS}"
+    rf"\b(?:with|include|includes|including|add|show|list|cite|give me|provide)\s+"
+    rf"(?:(?:the|all|article)\s+)*{_SOURCE_TERMS}"
     r"\b(?!\s+of\b)", re.IGNORECASE,
 )
 _NO_SOURCES = re.compile(
-    rf"\b(?:no|without|omit|exclude|do not include|don't include)\s+(?:any\s+|the\s+)?{_SOURCE_TERMS}\b",
+    rf"\b(?:no|without(?:\s+including)?|not including|omit|exclude|do not include|don't include)\s+"
+    rf"(?:any\s+|the\s+)?{_SOURCE_TERMS}\b",
     re.IGNORECASE,
 )
 _NUMBER = r"(?<![\w.])-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?!\w|\.[0-9])"

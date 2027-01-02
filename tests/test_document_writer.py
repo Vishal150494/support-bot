@@ -94,8 +94,22 @@ def _table_reply(values):
     }
 
 
+@pytest.mark.parametrize(("request_text", "include_sources"), [
+    ("Create a CSV including the sources", True),
+    ("Make a CSV that includes the source links", True),
+    ("Create a CSV not including the sources", False),
+    ("Create a CSV with references, but not including the source links", False),
+    ("Create a CSV without including the sources", False),
+    ("Create a CSV including the links, but no sources", False),
+])
+def test_csv_interprets_including_and_explicit_source_exclusions(request_text, include_sources):
+    document, _ = _write_rates("csv", [_table_reply(["25"])], request=request_text)
+    assert document.include_sources is include_sources
+
+
 def _write_rates(
-    format, replies, calls=None, *, previous_text="Use 0.15% of intrinsic value and 0.10% of the premium.",
+    format, replies, calls=None, *, request="Put that in a file",
+    previous_text="Use 0.15% of intrinsic value and 0.10% of the premium.",
 ):
     calls = [] if calls is None else calls
     previous = Answer("answered", None, "", [Segment(previous_text, [])])
@@ -106,7 +120,7 @@ def _write_rates(
             return replies[len(calls) - 1]
 
     return write_document(
-        "Put that in a file", format=format, question="What are the rates?", answer=previous, llm=Model(),
+        request, format=format, question="What are the rates?", answer=previous, llm=Model(),
         search=lambda query, n_results: [{
             "chunk_id": "c1", "title": "Rates", "text": previous.segments[0].text,
             "source_url": "https://example.test/rates", "source_domain": "zerodha",
