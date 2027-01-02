@@ -6,6 +6,9 @@ import re
 def clean_text(value: str, chunk_ids=(), *, kind=None) -> str:
     value = re.sub(r"【.*?】", "", value)
     value = value.replace("**", "")
+    identifiers = "|".join(re.escape(chunk_id) for chunk_id in chunk_ids)
+    if identifiers:
+        value = re.sub(rf"\[\s*(?:{identifiers})(?:[\s,;]+(?:{identifiers}))*\s*\]", "", value)
     for chunk_id in chunk_ids:
         identifier = re.escape(chunk_id)
         value = re.sub(

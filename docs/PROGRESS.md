@@ -34,6 +34,7 @@ The page acceptance test rejects the capitalized word `Markdown` anywhere in the
 - 2027-01-01. SEBI's [consolidated Mutual Funds Regulations, 2026](https://www.sebi.gov.in/legal/regulations/oct-2026/securities-and-exchange-board-of-india-mutual-funds-regulations-2026-last-amended-on-october-10-2026-_105356.html) cover Base Expense Ratio in regulation 66. The [AMFI Knowledge Centre expense-ratio page](https://www.amfiindia.com/investor/knowledge-center-info?zoneName=expenseRatio) still describes Total Expense Ratio under regulation 52 and cites April 2020 limits.
 
 ## Done
+- Fixed document fallback and refusal retries, preserved repeated-label text, and removed complete retrieved-ID brackets. Ruff passed; pytest reported 310 passed with one AnyIO deprecation warning.
 - Reordered the empty example settings so the guard does not misread the next setting name as a filled token.
 - Added the Cloudflare privacy note, fake-tested `eval.run_answers --backup`, documented backup settings and trial results, and fixed the page check. Ruff passed and pytest reported 304 passed with one AnyIO warning.
 - Added shared answer and document text cleaning, repeated-label cleanup, and the accepted-answer retry for `out_of_scope`. Focused acceptance passed (15), the new cleaner tests passed (2), Ruff passed, and full pytest reported 302 passed and 1 unrelated Stage 8 page-content failure.

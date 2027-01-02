@@ -19,7 +19,7 @@ from src.generation.answer import (
     refusal_reason,
 )
 from src.generation.clean import clean_label, clean_text
-from src.generation.llm import SMALL_MODEL, STRONG_MODEL, InvalidReply, LLMError, validate_reply
+from src.generation.llm import SMALL_MODEL, STRONG_MODEL, LLMError, validate_reply
 from src.generation.prompt import SUPPORT_PROMPT
 
 DOCUMENT_PROMPT = SUPPORT_PROMPT + """
@@ -165,14 +165,12 @@ def write_document(request, *, format, question, answer, llm, search) -> Documen
     model = STRONG_MODEL
     try:
         payload = generate(model=model, **arguments)
-    except InvalidReply:
-        raise
     except LLMError:
         model = SMALL_MODEL
         payload = generate(model=model, **arguments)
     document = _document_from_reply(payload, model=model, chunks=chunks, question=question, request=request,
                                     format=format)
-    if answer is not None and model == STRONG_MODEL and document.refusal_reason == "out_of_scope":
+    if answer is not None and document.refusal_reason == "out_of_scope":
         model = SMALL_MODEL
         payload = generate(model=model, **arguments)
         document = _document_from_reply(payload, model=model, chunks=chunks, question=question, request=request,
@@ -213,7 +211,7 @@ def _document_from_reply(payload, *, model, chunks, question, request, format) -
             text = clean_text(paragraph.text, chunk_ids, kind=paragraph.kind)
             label = clean_label(paragraph.label, chunk_ids)
             if label:
-                text = re.sub(rf"^{re.escape(label)}\s*[:\-–—]\s*", "", text, flags=re.IGNORECASE)
+                text = re.sub(rf"^{re.escape(label)}\s*[:\-–—]\s+", "", text, flags=re.IGNORECASE)
             if text and citations:
                 label = label.rstrip(":").strip()
                 if label and _words(text) <= _words(f"{label} {heading}"):

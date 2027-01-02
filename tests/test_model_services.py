@@ -1,6 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event, Lock
 
+import pytest
+
+from src.api.limits import ServiceBusy
 from src.generation.llm import ModelUnavailable, SMALL_MODEL
 from src.generation.services import ModelServices
 
@@ -8,6 +11,16 @@ from src.generation.services import ModelServices
 class Limits:
     def model(self, model):
         pass
+
+
+def test_busy_services_do_not_change_the_last_error_to_unavailable():
+    class Busy:
+        def generate_json(self, **kwargs):
+            raise ServiceBusy
+
+    services = ModelServices(Busy(), Limits(), backup=Busy())
+    with pytest.raises(ServiceBusy):
+        services.generate_json(model=SMALL_MODEL, system="", prompt="", schema={})
 
 
 def test_paused_gemini_is_skipped_by_simultaneous_backup_requests():

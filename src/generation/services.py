@@ -53,6 +53,8 @@ class ModelServices:
                 raise ModelUnavailable("Gemini is temporarily unavailable") from None
             try:
                 return self._call(self.gemini, method, kwargs)
+            except ServiceBusy:
+                raise ModelUnavailable("Gemini is temporarily unavailable") from None
             except (ModelUnavailable, QuotaExceeded):
                 self._pause(self.gemini, kwargs["model"])
                 raise
@@ -66,7 +68,7 @@ class ModelServices:
                 return self._call(service, method, kwargs)
             except (LLMError, ServiceBusy) as error:
                 last_error = error
-                unavailable |= isinstance(error, (ModelUnavailable, ServiceBusy))
+                unavailable |= isinstance(error, ModelUnavailable)
                 if isinstance(error, (ModelUnavailable, QuotaExceeded)):
                     self._pause(service, kwargs["model"])
         if unavailable:

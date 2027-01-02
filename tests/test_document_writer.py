@@ -2,7 +2,7 @@ import pytest
 
 from src.documents.writer import write_document
 from src.generation.answer import Answer, Segment
-from src.generation.llm import SMALL_MODEL, STRONG_MODEL, LLMError
+from src.generation.llm import SMALL_MODEL, STRONG_MODEL, InvalidReply, LLMError
 
 
 @pytest.mark.parametrize("question", ["Brokerage charges", "GTT order"])
@@ -46,6 +46,54 @@ def test_a_label_with_no_additional_facts_is_shown_plainly():
     result, _ = _write_rates("pdf", [reply])
     paragraph = result.sections[0].paragraphs[0]
     assert (paragraph.text, paragraph.kind, paragraph.label) == ("Weekly", "text", "")
+
+
+def test_invalid_strong_model_reply_falls_back_to_flash_lite():
+    calls = []
+
+    class Model:
+        def generate_json(self, **kwargs):
+            calls.append(kwargs["model"])
+            if kwargs["model"] == STRONG_MODEL:
+                raise InvalidReply("invalid document")
+            return {
+                "answerable": True, "refusal_reason": "none", "title": "SIP guide",
+                "sections": [{"heading": "SIP basics", "paragraphs": [
+                    {"text": "A SIP invests regularly.", "chunk_ids": ["c1"]},
+                ], "table": None}],
+            }
+
+    answer = Answer("answered", None, "", [Segment("A SIP invests regularly.", [])])
+    result = write_document(
+        "Put this in a PDF", format="pdf", question="What is a SIP?", answer=answer, llm=Model(),
+        search=lambda query, n_results: [{
+            "chunk_id": "c1", "title": "SIP guide", "text": "A SIP invests regularly.",
+            "source_url": "https://example.test/sip", "source_domain": "zerodha",
+        }],
+    )
+    assert result.status == "written"
+    assert calls == [STRONG_MODEL, SMALL_MODEL]
+
+
+def test_repeated_label_is_removed_only_when_separator_has_following_space():
+    class Model:
+        def generate_json(self, **kwargs):
+            return {
+                "answerable": True, "refusal_reason": "none", "title": "Futures guide",
+                "sections": [{"heading": "Futures", "paragraphs": [
+                    {"text": "Stop-loss orders limit a loss.", "label": "Stop", "chunk_ids": ["c1"]},
+                    {"text": "Futures: 0.05%", "label": "Futures", "chunk_ids": ["c1"]},
+                    {"text": "Futures – 0.05%", "label": "Futures", "chunk_ids": ["c1"]},
+                ], "table": None}],
+            }
+
+    result = write_document("Make a PDF", format="pdf", question=None, answer=None, llm=Model(), search=lambda q, **kwargs: [{
+        "chunk_id": "c1", "title": "Futures", "text": "Future contracts are traded.",
+        "source_url": "https://example.test/futures", "source_domain": "zerodha",
+    }])
+    assert [paragraph.text for paragraph in result.sections[0].paragraphs] == [
+        "Stop-loss orders limit a loss.", "0.05%", "0.05%",
+    ]
 
 
 @pytest.mark.parametrize("corrected", [True, False])
