@@ -12,5 +12,6 @@ class Settings:
     questions_per_address_per_day: int = 100
     documents_per_visitor_per_day: int = 5
     max_wait_seconds: float = 60
+    pause_seconds: float = 120
     trusted_proxies: tuple[str, ...] = ()
     documents_per_address_per_day: int = 30

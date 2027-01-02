@@ -3,6 +3,7 @@
 import asyncio
 import ipaddress
 import logging
+import os
 import re
 import secrets
 from contextlib import asynccontextmanager, suppress
@@ -14,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from dotenv import dotenv_values
 from pydantic import BaseModel, Field, field_validator
 
 from src.api.limits import Limits, PersonalLimit, ServiceBusy
@@ -23,7 +25,9 @@ from src.documents.export import export
 from src.documents.intent import requested_format
 from src.documents.writer import write_document
 from src.generation.answer import answer_question
-from src.generation.llm import GeminiLLM, LLMError, QuotaExceeded
+from src.generation.cloudflare import CloudflareLLM
+from src.generation.llm import GeminiLLM, LLMError, ModelUnavailable, QuotaExceeded
+from src.generation.services import ModelServices
 
 _LOGGER = logging.getLogger(__name__)
 _COOKIE = "support_visitor"
@@ -74,27 +78,10 @@ def _disposition(title: str, suffix: str) -> str:
     return f'attachment; filename="{ascii_name}.{suffix}"; filename*=UTF-8\'\'{quote(name)}.{suffix}'
 
 
-class LimitedLLM:
-    def __init__(self, llm, limits: Limits):
-        self.llm = llm
-        self.limits = limits
-
-    def generate_json(self, **kwargs):
-        if isinstance(self.llm, GeminiLLM):
-            return self.llm.generate_json(**kwargs, before_attempt=self.limits.model)
-        self.limits.model(kwargs["model"])
-        return self.llm.generate_json(**kwargs)
-
-    def generate_document_json(self, **kwargs):
-        if isinstance(self.llm, GeminiLLM):
-            return self.llm.generate_document_json(**kwargs, before_attempt=self.limits.model)
-        return self.generate_json(**kwargs)
-
-
-def create_app(*, llm, search, settings: Settings, _warmup=None) -> FastAPI:
+def create_app(*, llm, search, settings: Settings, backup=None, _warmup=None) -> FastAPI:
     state = ChatState()
     limits = Limits(settings)
-    model = LimitedLLM(llm, limits)
+    model = ModelServices(llm, limits, backup=backup, pause_seconds=settings.pause_seconds)
     trusted = {ipaddress.ip_address(address) for address in settings.trusted_proxies}
 
     @asynccontextmanager
@@ -134,6 +121,8 @@ def create_app(*, llm, search, settings: Settings, _warmup=None) -> FastAPI:
             response = await call_next(request)
         except PersonalLimit:
             response = JSONResponse({"message": "You’ve reached your daily limit for this action."}, status_code=429)
+        except ModelUnavailable:
+            response = JSONResponse({"message": "The AI service is busy. Please try again in a few minutes."}, status_code=503)
         except (ServiceBusy, QuotaExceeded):
             response = JSONResponse({"message": "Support is busy or at its daily limit. Please try later."}, status_code=503)
         except LLMError:
@@ -217,4 +206,9 @@ def create_default_app() -> FastAPI:
     from src.retrieval.default import search
     from src.retrieval.retriever import _get_model
 
-    return create_app(llm=GeminiLLM(), search=search, settings=Settings(), _warmup=_get_model)
+    values = dotenv_values(Path(__file__).resolve().parents[2] / ".env")
+    account = os.environ.get("CLOUDFLARE_ACCOUNT_ID") or values.get("CLOUDFLARE_ACCOUNT_ID")
+    token = os.environ.get("CLOUDFLARE_API_TOKEN") or values.get("CLOUDFLARE_API_TOKEN")
+    backup = CloudflareLLM() if account and token else None
+    llm = GeminiLLM(attempts=1) if backup else GeminiLLM()
+    return create_app(llm=llm, backup=backup, search=search, settings=Settings(), _warmup=_get_model)

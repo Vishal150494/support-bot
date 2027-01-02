@@ -23,6 +23,9 @@ def test_only_real_app_warms_model_and_first_query_can_retry(tmp_path, monkeypat
 
     settings = Settings(database_path=tmp_path / "test.sqlite3")
     monkeypatch.setattr(main, "Settings", lambda: settings)
+    monkeypatch.setattr(main, "dotenv_values", lambda path: {})
+    monkeypatch.delenv("CLOUDFLARE_ACCOUNT_ID", raising=False)
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
     monkeypatch.setattr(main, "GeminiLLM", lambda: None)
     monkeypatch.setattr(default, "search", search)
     monkeypatch.setattr(retriever, "_get_model", load)
