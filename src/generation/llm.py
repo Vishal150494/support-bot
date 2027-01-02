@@ -25,6 +25,10 @@ class QuotaExceeded(LLMError):
     """The model's quota is exhausted."""
 
 
+class ModelUnavailable(LLMError):
+    """The model is temporarily unavailable."""
+
+
 class InvalidReply(LLMError):
     """Gemini replied with invalid structured data."""
 
@@ -103,4 +107,4 @@ class GeminiLLM:
                 return payload
             if attempt + 1 < attempts:
                 time.sleep(2 ** attempt)
-        raise LLMError("Gemini was temporarily unavailable")
+        raise ModelUnavailable("Gemini was temporarily unavailable") from None
