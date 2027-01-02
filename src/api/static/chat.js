@@ -88,7 +88,6 @@ function showAnswer(answer) {
       copy.textContent = "Couldn't copy";
     }
   });
-  node.append(copy);
   if (sources.size) {
     const section = element("div", undefined, "sources");
     section.append(element("p", "Sources"));
@@ -101,6 +100,7 @@ function showAnswer(answer) {
     section.append(links);
     node.append(section);
   }
+  node.append(copy);
 }
 
 function showDocument(documentResult) {

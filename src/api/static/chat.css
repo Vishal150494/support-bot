@@ -68,6 +68,7 @@ body { margin: 0; height: 100dvh; display: flex; flex-direction: column; }
 .message.user { justify-self: end; background: #e2ecff; }
 .message.error { color: #8d2525; background: #fff0f0; }
 .copy { font-size: 0.84rem; }
+.sources + .copy { margin-top: 0.6rem; }
 .sources { margin-top: 0.85rem; padding-top: 0.55rem; border-top: 1px solid var(--border); font-size: 0.84rem; }
 .sources ul { display: flex; flex-wrap: wrap; gap: 0.35rem 0.65rem; margin: 0; padding: 0; list-style: none; }
 .sources a { display: inline-block; padding: 0.1rem 0.45rem; border: 1px solid var(--border); border-radius: 0.4rem; }
