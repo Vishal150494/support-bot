@@ -540,3 +540,47 @@ def test_a_file_that_still_loses_the_basis_is_not_delivered():
 
     with pytest.raises(LLMError):
         write_request("Put that in a file", [LOSES_BASIS, LOSES_BASIS], format="csv", previous=CHARGED)
+
+
+def test_an_accepted_answer_is_not_refused_as_off_topic():
+    wrong = {"answerable": False, "refusal_reason": "out_of_scope", "title": "", "sections": []}
+    document, llm = write_request("Put this in a Word document", [wrong, written()], format="docx")
+    assert document.status == "written"
+    assert [c["model"] for c in llm.calls] == [STRONG, SMALL]
+
+
+def test_a_follow_up_that_asks_for_advice_is_still_refused():
+    advice = {"answerable": False, "refusal_reason": "investment_advice", "title": "", "sections": []}
+    document, llm = write_request("Make a PDF that tells me what to buy", [advice], format="pdf")
+    assert (document.status, document.refusal_reason) == ("refused", "investment_advice")
+    assert len(llm.calls) == 1
+
+
+@pytest.mark.parametrize("format", FORMATS)
+def test_model_leftovers_never_reach_a_file(format):
+    from src.documents.export import export
+
+    reply = written(table={"columns": ["Order", "Rate"], "rows": [
+        {"cells": ["**Blue**", "0.15% of the premium 【c1】"], "chunk_ids": ["c1"]}]})
+    reply["sections"][0]["paragraphs"] = [
+        {"text": "1. Find the turnover 【c2】", "kind": "step", "label": "step1", "chunk_ids": ["c2"]},
+        {"text": "2\ufe0f\u20e3 Multiply by **the rate** [c2].", "kind": "step", "label": "", "chunk_ids": ["c2"]},
+        {"text": "Futures – 0.05% on the sell side", "kind": "bullet", "label": "Futures", "chunk_ids": ["c2"]},
+        {"text": "• Closes at 3:25 PM.", "kind": "text", "label": "example_intraday", "chunk_ids": ["c2"]},
+    ]
+    document, _, _ = write([reply], format=format)
+    table, paragraphs = document.sections[0].table, document.sections[0].paragraphs
+    assert table.rows[0].cells == ["Blue", "0.15% of the premium"]
+    assert [p.text for p in paragraphs] == [
+        "Find the turnover", "Multiply by the rate.", "0.05% on the sell side", "Closes at 3:25 PM."]
+    assert [p.label for p in paragraphs] == ["", "", "Futures", "Example intraday"]
+    text = text_of(export(document, format), format)
+    assert not re.search(r"【|】|\ufe0f|\u20e3|step1|example_intraday", text)
+    assert format == "md" or "**" not in text
+
+
+@pytest.mark.parametrize("text", ["0.15% of the premium", "3:25 PM is the time", "90 days from the order", "2.5 is the rate"])
+def test_cleaning_leaves_real_figures_alone(text):
+    reply = written(text=text, kind="step", label="Detail")
+    document, _, _ = write([reply])
+    assert document.sections[0].paragraphs[0].text == text
